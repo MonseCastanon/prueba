@@ -50,6 +50,13 @@ class GestoPagoRespuestaClassifierTest {
     void testSendTxDesconocidoONulo() {
         assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarSendTx(null));
 
+        GestoPagoSendTxResponse sinMensaje = new GestoPagoSendTxResponse();
+        assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarSendTx(sinMensaje));
+
+        GestoPagoSendTxResponse sinCodigo = new GestoPagoSendTxResponse();
+        sinCodigo.setMensaje(new GestoPagoSendTxResponse.MensajeNode());
+        assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarSendTx(sinCodigo));
+
         GestoPagoSendTxResponse resp = crearSendTxResp("99", "Error desconocido");
         assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarSendTx(resp));
     }
@@ -72,6 +79,13 @@ class GestoPagoRespuestaClassifierTest {
     @DisplayName("confirmTx: Código desconocido o nulo clasifica como MARCAR_INCIERTA_PARA_CONCILIACION")
     void testConfirmTxDesconocidoONulo() {
         assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarConfirmTx(null));
+
+        GestoPagoConfirmTxResponse sinMensaje = new GestoPagoConfirmTxResponse();
+        assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarConfirmTx(sinMensaje));
+
+        GestoPagoConfirmTxResponse sinCodigo = new GestoPagoConfirmTxResponse();
+        sinCodigo.setMensaje(new GestoPagoConfirmTxResponse.MensajeNode());
+        assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarConfirmTx(sinCodigo));
 
         GestoPagoConfirmTxResponse resp = crearConfirmTxResp("50", "Respuesta indeterminada");
         assertEquals(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION, classifier.clasificarConfirmTx(resp));

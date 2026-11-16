@@ -17,7 +17,7 @@ public class BearerTokenInterceptor implements RequestInterceptor {
 
     @Override
     public void apply(RequestTemplate template) {
-        if (template.url() != null && template.url().contains("/authenticate")) {
+        if (template.url().contains("/authenticate")) {
             return;
         }
         String token = tokenProvider.tokenVigente();

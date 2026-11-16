@@ -33,13 +33,13 @@ import java.util.Map;
 )
 public class ConfigDB {
 
-    @Value("${spring.datasource.url:jdbc:postgresql://localhost:5432/postgres}")
+    @Value("${spring.datasource.url}")
     private String dbUrl;
 
-    @Value("${spring.datasource.username:postgres}")
+    @Value("${spring.datasource.username}")
     private String dbUsername;
 
-    @Value("${spring.datasource.password:postgres}")
+    @Value("${spring.datasource.password}")
     private String dbPassword;
 
     @Bean(name = "sfDatasource")

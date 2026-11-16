@@ -41,3 +41,15 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Variables de entorno y secretos ###
+.env
+.env.local
+.env.*
+!.env.example
+application-local.properties
+application-*.local.properties
+*.pem
+*.key
+*.p12
+*.jks

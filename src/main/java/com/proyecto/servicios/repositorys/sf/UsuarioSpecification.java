@@ -9,6 +9,8 @@ import org.springframework.data.jpa.domain.Specification;
  */
 public final class UsuarioSpecification {
 
+    private static final String CLIENTE_FIELD = "cliente";
+
     private UsuarioSpecification() {
         // Constructor privado para clase utilitaria
     }
@@ -24,9 +26,9 @@ public final class UsuarioSpecification {
             }
             String valor = rfc.trim().toUpperCase();
             if (valor.length() == 12 || valor.length() == 13) {
-                return cb.equal(root.get("cliente").get("rfc"), valor);
+                return cb.equal(root.get(CLIENTE_FIELD).get("rfc"), valor);
             }
-            return cb.like(cb.upper(root.get("cliente").get("rfc")), "%" + valor + "%");
+            return cb.like(cb.upper(root.get(CLIENTE_FIELD).get("rfc")), "%" + valor + "%");
         };
     }
 
@@ -41,9 +43,9 @@ public final class UsuarioSpecification {
             }
             String valor = curp.trim().toUpperCase();
             if (valor.length() == 18) {
-                return cb.equal(root.get("cliente").get("curp"), valor);
+                return cb.equal(root.get(CLIENTE_FIELD).get("curp"), valor);
             }
-            return cb.like(cb.upper(root.get("cliente").get("curp")), "%" + valor + "%");
+            return cb.like(cb.upper(root.get(CLIENTE_FIELD).get("curp")), "%" + valor + "%");
         };
     }
 }

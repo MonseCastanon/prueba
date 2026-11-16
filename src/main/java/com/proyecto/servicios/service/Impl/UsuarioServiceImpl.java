@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -43,7 +43,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public UsuarioResponse registrarUsuario(UsuarioRegistroRequest request) {
-        String correoNormalizado = request.getCorreo().trim().toLowerCase();
+        String correoNormalizado = request.getCorreo().trim().toLowerCase(Locale.ROOT);
         log.info("Iniciando registro de usuario para correo: {}", correoNormalizado);
 
         if (usuarioRepository.existsByCorreo(correoNormalizado)) {
@@ -66,7 +66,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                         ? passwordEncoder.encode(request.getPin().trim())
                         : null)
                 .pinIntentosFallidos((short) 0)
-                .rol(request.getRol().trim().toUpperCase())
+                .rol(request.getRol().trim().toUpperCase(Locale.ROOT))
                 .activo(true)
                 .cliente(cliente)
                 .build();
@@ -97,7 +97,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         return resultados.stream()
                 .map(this::mapearResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -109,12 +109,15 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + request.getId()));
 
         if (request.getCorreo() != null && !request.getCorreo().isBlank()) {
-            String nuevoCorreo = request.getCorreo().trim().toLowerCase();
+            String nuevoCorreo = request.getCorreo().trim().toLowerCase(Locale.ROOT);
             if (!nuevoCorreo.equalsIgnoreCase(usuario.getCorreo())) {
                 if (usuarioRepository.existsByCorreo(nuevoCorreo)) {
                     throw new DuplicateResourceException("El correo '" + nuevoCorreo + "' ya está registrado por otro usuario");
                 }
                 usuario.setCorreo(nuevoCorreo);
+                if (usuario.getCliente() != null) {
+                    usuario.getCliente().setCorreo(nuevoCorreo);
+                }
             }
         }
 
@@ -124,7 +127,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         if (request.getRol() != null && !request.getRol().isBlank()) {
-            usuario.setRol(request.getRol().trim().toUpperCase());
+            usuario.setRol(request.getRol().trim().toUpperCase(Locale.ROOT));
         }
 
         if (request.getActivo() != null) {
@@ -140,7 +143,11 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public void eliminarUsuario(UsuarioEliminaRequest request) {
-        log.info("Procesando baja lógica para usuario ID: {}. Motivo: {}", request.getId(), request.getMotivo());
+        String motivoSanitizado = request.getMotivo() != null
+                ? request.getMotivo().replaceAll("[\r\n]", "_")
+                : "Sin motivo";
+
+        log.info("Procesando baja lógica para usuario ID: {}. Motivo: {}", request.getId(), motivoSanitizado);
 
         Usuario usuario = usuarioRepository.findById(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + request.getId()));
@@ -151,7 +158,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         usuario.setActivo(false);
         usuarioRepository.save(usuario);
-        log.info("Baja lógica aplicada satisfactoriamente al usuario ID: {}. Motivo registrado: {}", request.getId(), request.getMotivo());
+        log.info("Baja lógica aplicada satisfactoriamente al usuario ID: {}. Motivo registrado: {}", request.getId(), motivoSanitizado);
     }
 
     private UsuarioResponse mapearResponse(Usuario usuario) {

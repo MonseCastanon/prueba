@@ -165,14 +165,14 @@ class UsuarioServiceImplTest {
                 .curp("PELJ950815HDFRPR01")
                 .build();
 
-        when(usuarioRepository.findAll(any(Specification.class))).thenReturn(List.of(usuarioMock));
+        when(usuarioRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Usuario>>any())).thenReturn(List.of(usuarioMock));
 
         List<UsuarioResponse> resultados = usuarioService.consultarUsuarios(filtro);
 
         assertNotNull(resultados);
         assertEquals(1, resultados.size());
         assertEquals("juan.perez@empresa.com", resultados.get(0).getCorreo());
-        verify(usuarioRepository, times(1)).findAll(any(Specification.class));
+        verify(usuarioRepository, times(1)).findAll(org.mockito.ArgumentMatchers.<Specification<Usuario>>any());
     }
 
     @Test
@@ -181,7 +181,7 @@ class UsuarioServiceImplTest {
         UsuarioBusquedaRequest filtro = UsuarioBusquedaRequest.builder()
                 .rfc("XAXX010101000")
                 .build();
-        when(usuarioRepository.findAll(any(Specification.class))).thenReturn(Collections.emptyList());
+        when(usuarioRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Usuario>>any())).thenReturn(Collections.emptyList());
 
         List<UsuarioResponse> resultados = usuarioService.consultarUsuarios(filtro);
 
@@ -270,5 +270,136 @@ class UsuarioServiceImplTest {
                 () -> usuarioService.eliminarUsuario(request));
 
         verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("registrarUsuario con PIN numérico asigna hash de PIN")
+    void testRegistrarUsuarioConPin() {
+        UsuarioRegistroRequest request = UsuarioRegistroRequest.builder()
+                .correo("nuevo.pin@empresa.com")
+                .password("Password123!")
+                .pin("4321")
+                .rol("ROLE_CLIENTE")
+                .clienteId(1001L)
+                .build();
+
+        when(usuarioRepository.existsByCorreo("nuevo.pin@empresa.com")).thenReturn(false);
+        when(clienteRepository.findById(1001L)).thenReturn(Optional.of(clienteMock));
+        when(usuarioRepository.existsByClienteId(1001L)).thenReturn(false);
+        when(passwordEncoder.encode("Password123!")).thenReturn("passHash");
+        when(passwordEncoder.encode("4321")).thenReturn("pinHash");
+        when(usuarioRepository.save(any(Usuario.class))).thenReturn(usuarioMock);
+
+        UsuarioResponse resp = usuarioService.registrarUsuario(request);
+        assertNotNull(resp);
+        verify(passwordEncoder).encode("4321");
+    }
+
+    @Test
+    @DisplayName("actualizarUsuario con usuario no encontrado, mismo correo y cliente nulo")
+    void testActualizarUsuarioCasosBorde() {
+        // Usuario no encontrado
+        UsuarioActualizaRequest noExiste = UsuarioActualizaRequest.builder().id(999L).build();
+        when(usuarioRepository.findById(999L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> usuarioService.actualizarUsuario(noExiste));
+
+        // Mismo correo (no hace consulta a existsByCorreo) y cliente nulo
+        usuarioMock.setCliente(null);
+        UsuarioActualizaRequest mismoCorreo = UsuarioActualizaRequest.builder()
+                .id(1L)
+                .correo("juan.perez@empresa.com") // mismo correo que usuarioMock
+                .build();
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.save(any(Usuario.class))).thenReturn(usuarioMock);
+
+        UsuarioResponse resp = usuarioService.actualizarUsuario(mismoCorreo);
+        assertNotNull(resp);
+        assertNull(resp.getClienteId());
+    }
+
+    @Test
+    @DisplayName("eliminarUsuario con usuario no encontrado y motivo nulo")
+    void testEliminarUsuarioNoEncontradoYMotivoNulo() {
+        UsuarioEliminaRequest noExiste = UsuarioEliminaRequest.builder().id(999L).motivo("X").build();
+        when(usuarioRepository.findById(999L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> usuarioService.eliminarUsuario(noExiste));
+
+        // Motivo nulo
+        UsuarioEliminaRequest motivoNulo = UsuarioEliminaRequest.builder().id(1L).motivo(null).build();
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.save(any(Usuario.class))).thenReturn(usuarioMock);
+
+        assertDoesNotThrow(() -> usuarioService.eliminarUsuario(motivoNulo));
+    }
+
+    @Test
+    @DisplayName("consultarUsuarios con solo CURP o con filtros en blanco")
+    void testConsultarUsuariosSoloCurpYEnBlanco() {
+        // Solo CURP
+        UsuarioBusquedaRequest soloCurp = UsuarioBusquedaRequest.builder().curp("CURP123456").build();
+        when(usuarioRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Usuario>>any())).thenReturn(List.of(usuarioMock));
+        List<UsuarioResponse> resp = usuarioService.consultarUsuarios(soloCurp);
+        assertFalse(resp.isEmpty());
+
+        // Filtros en blanco
+        UsuarioBusquedaRequest enBlanco = UsuarioBusquedaRequest.builder().rfc("   ").curp("   ").build();
+        assertThrows(BusinessRuleException.class, () -> usuarioService.consultarUsuarios(enBlanco));
+    }
+
+    @Test
+    @DisplayName("registrarUsuario con PIN en blanco no genera pinHash")
+    void testRegistrarUsuarioPinEnBlanco() {
+        UsuarioRegistroRequest req = UsuarioRegistroRequest.builder()
+                .correo("nuevo.blank@empresa.com")
+                .password("Password123!")
+                .pin("   ")
+                .rol("ROLE_CLIENTE")
+                .clienteId(1001L)
+                .build();
+
+        when(usuarioRepository.existsByCorreo("nuevo.blank@empresa.com")).thenReturn(false);
+        when(clienteRepository.findById(1001L)).thenReturn(Optional.of(clienteMock));
+        when(usuarioRepository.existsByClienteId(1001L)).thenReturn(false);
+        when(passwordEncoder.encode("Password123!")).thenReturn("passHash");
+        when(usuarioRepository.save(any(Usuario.class))).thenReturn(usuarioMock);
+
+        UsuarioResponse resp = usuarioService.registrarUsuario(req);
+        assertNotNull(resp);
+        verify(passwordEncoder, never()).encode("   ");
+    }
+
+    @Test
+    @DisplayName("actualizarUsuario con campos en blanco o sin cliente asociado")
+    void testActualizarUsuarioCamposEnBlancoYSinCliente() {
+        // Sin cliente asociado al cambiar correo
+        usuarioMock.setCliente(null);
+        UsuarioActualizaRequest cambioCorreoSinCliente = UsuarioActualizaRequest.builder()
+                .id(1L)
+                .correo("nuevo.sincliente@empresa.com")
+                .build();
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.existsByCorreo("nuevo.sincliente@empresa.com")).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenReturn(usuarioMock);
+
+        assertNotNull(usuarioService.actualizarUsuario(cambioCorreoSinCliente));
+
+        // Campos en blanco (correo, password, rol) no deben actualizarse
+        UsuarioActualizaRequest camposEnBlanco = UsuarioActualizaRequest.builder()
+                .id(1L)
+                .correo("   ")
+                .password("   ")
+                .rol("   ")
+                .build();
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuarioMock));
+        assertNotNull(usuarioService.actualizarUsuario(camposEnBlanco));
+
+        // Correo nulo (cubre request.getCorreo() == null en línea 111)
+        UsuarioActualizaRequest correoNulo = UsuarioActualizaRequest.builder()
+                .id(1L)
+                .correo(null)
+                .password("NuevaClave123")
+                .build();
+        when(passwordEncoder.encode("NuevaClave123")).thenReturn("newHash");
+        assertNotNull(usuarioService.actualizarUsuario(correoNulo));
     }
 }

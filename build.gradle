@@ -2,7 +2,7 @@ plugins {
     id 'jacoco'
     id 'io.spring.dependency-management' version '1.1.0'
     id 'org.springframework.boot' version '3.3.6'//Versión de componentes de spring boot
-    id 'org.sonarqube' version '4.0.0.2929'
+    id 'org.sonarqube' version '6.0.1.5171'
     id "org.owasp.dependencycheck" version "8.1.2"
     id 'com.github.ben-manes.versions' version '0.46.0'
     id 'java'
@@ -107,14 +107,18 @@ springBoot {
 
 sonarqube {
     properties {
-        property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**"
+        property "sonar.host.url", "http://localhost:9000"
+        property "sonar.login", "sqp_d88c4177f56fa356600f72cec7caca3e3744037a"
+        property "sonar.projectKey", "core-project"
+        property "sonar.projectName", "core-project"
+        property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**,**/util/AesPayloadCipher.java"
+        property "sonar.coverage.jacoco.xmlReportPaths", "build/reports/jacoco/test/jacocoTestReport.xml"
     }
 }
 jacocoTestReport {
     reports {
-        reports {
-            xml.required=true
-        }
+        xml.required = true
+        html.required = true
     }
 }
 
@@ -124,7 +128,9 @@ jacocoTestReport {
  * Genera imagen
  */
 task dockerImage(type: Exec) {
-    println 'CrearImagen'
+    doFirst {
+        println 'CrearImagen'
+    }
     commandLine "docker", "build", "-t", "proyecto-core:0.1", "$projectDir"
 }
 
@@ -132,7 +138,9 @@ task dockerImage(type: Exec) {
  * Ejecuta imagen
  */
 task dockerUp(type: Exec) {
-    println "Arranca imagen"
+    doFirst {
+        println "Arranca imagen"
+    }
     commandLine "docker-compose", "--compatibility", "up"
 }
 

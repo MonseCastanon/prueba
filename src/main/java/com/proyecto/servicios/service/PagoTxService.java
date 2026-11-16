@@ -47,7 +47,7 @@ public class PagoTxService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cuenta bancaria no encontrada: " + req.numeroCuenta()));
 
         // Control Anti-IDOR: validar que la cuenta pertenezca al usuario autenticado (salvo ROLE_ADMIN)
-        if (user.clienteId() != null && !user.clienteId().equals(cuenta.getCliente().getId())) {
+        if (cuenta.getCliente() != null && user.clienteId() != null && !user.clienteId().equals(cuenta.getCliente().getId())) {
             log.warn("Intento de acceso a cuenta no autorizada. Cliente autenticado: {}, Cuenta pertenece a: {}",
                     user.clienteId(), cuenta.getCliente().getId());
             throw new ResourceNotFoundException("Cuenta bancaria no encontrada: " + req.numeroCuenta());
@@ -63,7 +63,7 @@ public class PagoTxService {
         java.util.Optional<Transaccion> existenteBajoLock = transaccionRepository.findByIdDocumento(req.idDocumento().trim());
         if (existenteBajoLock.isPresent()) {
             Transaccion previa = existenteBajoLock.get();
-            if (!previa.getRequestHash().equals(requestHash)) {
+            if (!java.util.Objects.equals(previa.getRequestHash(), requestHash)) {
                 throw new DuplicateRequestException("El IdDocumento especificado ya fue utilizado para otra transacción con parámetros distintos.");
             }
             return previa;

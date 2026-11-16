@@ -39,7 +39,7 @@ public class ConciliacionServiceImpl implements ConciliacionService {
             return;
         }
 
-        if (tx.getEstado().esTerminal()) {
+        if (tx.getEstado() != null && tx.getEstado().esTerminal()) {
             return;
         }
 
@@ -70,43 +70,40 @@ public class ConciliacionServiceImpl implements ConciliacionService {
             log.info("Ejecutando confirmTx.do para conciliar transacción {} con UPC {}", tx.getId(), tx.getUpc());
             String xmlResponse = sendTxClient.confirmTxXml(form);
             GestoPagoConfirmTxResponse resp = xmlParser.parseXmlString(xmlResponse, GestoPagoConfirmTxResponse.class);
-
-            AccionTransaccion accion = classifier.clasificarConfirmTx(resp);
-
-            switch (accion) {
-                case CONFIRMAR_EXITO -> {
-                    log.info("Conciliación exitosa para transacción {}: el pago fue aplicado en PuntoRed (Código 06)", tx.getId());
-                    pagoTxService.confirmarExitosa(
-                            tx.getId(),
-                            resp.getNumAutorizacion(),
-                            resp.getIdTx(),
-                            resp.getMensaje() != null ? resp.getMensaje().getCodigo() : "06"
-                    );
-                }
-                case REVERSAR_SALDO -> {
-                    String texto = resp.getMensaje() != null ? resp.getMensaje().getTexto() : "Transacción no aplicada (Código 70)";
-                    log.info("Conciliación determinó que la transacción {} NO fue aplicada. Reversando fondos.", tx.getId());
-                    pagoTxService.reversarTransaccion(tx.getId(), texto);
-                }
-                case MARCAR_INCIERTA_PARA_CONCILIACION -> {
-                    log.warn("confirmTx.do retornó respuesta indeterminada para tx {}. Se reprogramará.", tx.getId());
-                    reprogramarIntento(tx);
-                }
-            }
-
+            procesarRespuestaConfirmacion(tx, resp);
         } catch (Exception ex) {
             log.warn("Error de comunicación durante confirmTx para transacción {}: {}", tx.getId(), ex.getMessage());
             reprogramarIntento(tx);
         }
     }
 
+    private void procesarRespuestaConfirmacion(Transaccion tx, GestoPagoConfirmTxResponse resp) {
+        AccionTransaccion accion = classifier.clasificarConfirmTx(resp);
+
+        if (accion == AccionTransaccion.CONFIRMAR_EXITO) {
+            log.info("Conciliación exitosa para transacción {}: el pago fue aplicado en PuntoRed (Código 06)", tx.getId());
+            pagoTxService.confirmarExitosa(
+                    tx.getId(),
+                    resp.getNumAutorizacion(),
+                    resp.getIdTx(),
+                    resp.getMensaje() != null ? resp.getMensaje().getCodigo() : "06"
+            );
+        } else if (accion == AccionTransaccion.REVERSAR_SALDO) {
+            String texto = resp.getMensaje() != null ? resp.getMensaje().getTexto() : "Transacción no aplicada (Código 70)";
+            log.info("Conciliación determinó que la transacción {} NO fue aplicada. Reversando fondos.", tx.getId());
+            pagoTxService.reversarTransaccion(tx.getId(), texto);
+        } else {
+            log.warn("confirmTx.do retornó respuesta indeterminada para tx {}. Se reprogramará.", tx.getId());
+            reprogramarIntento(tx);
+        }
+    }
+
     private void reprogramarIntento(Transaccion tx) {
-        short intentos = (short) (tx.getIntentosConciliacion() + 1);
+        short intentos = (short) ((tx.getIntentosConciliacion() == null ? 0 : tx.getIntentosConciliacion()) + 1);
         tx.setIntentosConciliacion(intentos);
-        // Backoff exponencial simple: 1m, 2m, 3m...
+        // Backoff exponencial simple: 1m, 2m, 3m... hasta 5 min
         long segundosEspera = Math.min(300, 60L * intentos);
         tx.setProximoIntentoEn(OffsetDateTime.now().plusSeconds(segundosEspera));
         transaccionRepository.save(tx);
     }
 }
-

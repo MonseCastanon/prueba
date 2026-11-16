@@ -52,5 +52,12 @@ class ValidadorCamposTest {
         assertNotNull(response.getBody());
         assertEquals(1, response.getBody().getCodigo());
         assertTrue(response.getBody().getMensaje().contains("curp"));
+
+        // Caso con getBindingResult() nulo
+        MethodArgumentNotValidException exNull = mock(MethodArgumentNotValidException.class);
+        when(exNull.getBindingResult()).thenReturn(null);
+        ResponseEntity<GenericResponse> respNull = validadorCampos.dtoValidation(exNull);
+        assertNotNull(respNull);
+        assertEquals(HttpStatus.BAD_REQUEST, respNull.getStatusCode());
     }
 }

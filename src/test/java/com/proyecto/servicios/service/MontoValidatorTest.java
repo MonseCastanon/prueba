@@ -129,5 +129,42 @@ class MontoValidatorTest {
 
         assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(prod, limites));
     }
+
+    @Test
+    @DisplayName("ReglaMonto falla si el producto o tipoFront es nulo")
+    void testReglaMontoProductoNulo() {
+        assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(null, limites));
+
+        CatProductoDocument sinTipo = CatProductoDocument.builder().build();
+        assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(sinTipo, limites));
+    }
+
+    @Test
+    @DisplayName("ReglaMonto falla si tipoFront=1 y el precio es nulo, vacío o con formato inválido")
+    void testReglaMontoPrecioFijoInvalido() {
+        CatProductoDocument sinPrecio = CatProductoDocument.builder().tipoFront(1).precio(null).build();
+        assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(sinPrecio, limites));
+
+        CatProductoDocument precioVacio = CatProductoDocument.builder().tipoFront(1).precio("   ").build();
+        assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(precioVacio, limites));
+
+        CatProductoDocument precioInvalido = CatProductoDocument.builder().tipoFront(1).precio("ABC").build();
+        assertThrows(InvalidPaymentException.class, () -> ReglaMonto.desde(precioInvalido, limites));
+    }
+
+    @Test
+    @DisplayName("resolver falla si la regla es nula")
+    void testReglaNula() {
+        BigDecimal monto = new BigDecimal("10.00");
+        assertThrows(InvalidPaymentException.class, () -> montoValidator.resolver(null, monto));
+    }
+
+    @Test
+    @DisplayName("LimitesPago expone getters de limites correctamente")
+    void testLimitesPagoGetters() {
+        assertEquals(new BigDecimal("10.00"), limites.minimo());
+        assertEquals(new BigDecimal("10000.00"), limites.maximoPorOperacion());
+        assertEquals(new BigDecimal("50000.00"), limites.maximoDiario());
+    }
 }
 

@@ -5,6 +5,10 @@ import org.springframework.data.jpa.domain.Specification;
 
 public class ClienteSpecification {
 
+    private ClienteSpecification() {
+        // Clase de utilidades para especificaciones JPA
+    }
+
     public static Specification<Cliente> conNombre(String nombre) {
         return (root, query, cb) -> (nombre == null || nombre.isBlank()) ?
                 cb.conjunction() : cb.like(cb.lower(root.get("nombre")), "%" + nombre.trim().toLowerCase() + "%");

@@ -65,8 +65,49 @@ class PinServiceTest {
     }
 
     @Test
+    @DisplayName("PIN correcto cuando intentos eran cero y sin bloqueo no requiere guardar")
+    void testValidarPinExitosoSinIntentosPrevios() {
+        usuario.setPinIntentosFallidos((short) 0);
+        usuario.setPinBloqueadoHasta(null);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("1234", "$2a$12$hashedPin1234")).thenReturn(true);
+
+        assertDoesNotThrow(() -> pinService.validarPin(authUser, "1234"));
+        verify(usuarioRepository, never()).save(usuario);
+
+        // Caso intentos nulos con PIN correcto
+        usuario.setPinIntentosFallidos(null);
+        assertDoesNotThrow(() -> pinService.validarPin(authUser, "1234"));
+    }
+
+    @Test
+    @DisplayName("PIN correcto cuando intentos eran cero pero tenia fecha de bloqueo limpia el bloqueo")
+    void testValidarPinExitosoConBloqueoPrevio() {
+        usuario.setPinIntentosFallidos((short) 0);
+        usuario.setPinBloqueadoHasta(OffsetDateTime.now().minusMinutes(5));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("1234", "$2a$12$hashedPin1234")).thenReturn(true);
+
+        assertDoesNotThrow(() -> pinService.validarPin(authUser, "1234"));
+        verify(usuarioRepository, never()).save(usuario);
+        assertNull(usuario.getPinBloqueadoHasta());
+    }
+
+    @Test
     @DisplayName("PIN incorrecto: incrementa contador de intentos y lanza InvalidCredentialsException")
     void testValidarPinIncorrecto() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("9999", "$2a$12$hashedPin1234")).thenReturn(false);
+
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(authUser, "9999"));
+        assertEquals((short) 1, usuario.getPinIntentosFallidos());
+        verify(usuarioRepository, times(1)).save(usuario);
+    }
+
+    @Test
+    @DisplayName("PIN incorrecto con pinIntentosFallidos nulo lo inicializa a 1 de forma segura")
+    void testValidarPinIncorrectoConIntentosNulos() {
+        usuario.setPinIntentosFallidos(null);
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("9999", "$2a$12$hashedPin1234")).thenReturn(false);
 
@@ -125,9 +166,51 @@ class PinServiceTest {
     @Test
     @DisplayName("Asignación de PIN rechaza formatos inválidos")
     void testAsignarPinFormatoInvalido() {
+        assertThrows(IllegalArgumentException.class, () -> pinService.asignarPin(1L, null));
         assertThrows(IllegalArgumentException.class, () -> pinService.asignarPin(1L, "12")); // < 4 dígitos
         assertThrows(IllegalArgumentException.class, () -> pinService.asignarPin(1L, "1234567")); // > 6 dígitos
         assertThrows(IllegalArgumentException.class, () -> pinService.asignarPin(1L, "abcd")); // No numérico
     }
-}
 
+    @Test
+    @DisplayName("validarPin valida usuario nulo, pin nulo o en blanco, usuario no encontrado y pin en blanco")
+    void testValidarPinCasosBorde() {
+        // Usuario nulo o con usuarioId nulo
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(null, "1234"));
+        AuthenticatedUser userSinId = new AuthenticatedUser(null, 1001L, "mail", "h", "R", Collections.emptyList(), true);
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(userSinId, "1234"));
+
+        // PIN nulo o en blanco
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(authUser, null));
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(authUser, "   "));
+
+        // Usuario no encontrado en base de datos
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.empty());
+        assertThrows(com.proyecto.servicios.exception.ResourceNotFoundException.class, () -> pinService.validarPin(authUser, "1234"));
+
+        // Hash de PIN en blanco
+        usuario.setPinHash("   ");
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        assertThrows(InvalidCredentialsException.class, () -> pinService.validarPin(authUser, "1234"));
+    }
+
+    @Test
+    @DisplayName("validarPin restablece bloqueo si el tiempo de bloqueo ya expiró")
+    void testValidarPinBloqueoExpirado() {
+        usuario.setPinBloqueadoHasta(OffsetDateTime.now().minusMinutes(5)); // Expirado hace 5 min
+        usuario.setPinIntentosFallidos((short) 3);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("1234", "$2a$12$hashedPin1234")).thenReturn(true);
+
+        assertDoesNotThrow(() -> pinService.validarPin(authUser, "1234"));
+        assertNull(usuario.getPinBloqueadoHasta());
+        assertEquals((short) 0, usuario.getPinIntentosFallidos());
+    }
+
+    @Test
+    @DisplayName("asignarPin lanza ResourceNotFoundException si el usuario no existe")
+    void testAsignarPinUsuarioNoEncontrado() {
+        when(usuarioRepository.findById(999L)).thenReturn(Optional.empty());
+        assertThrows(com.proyecto.servicios.exception.ResourceNotFoundException.class, () -> pinService.asignarPin(999L, "1234"));
+    }
+}

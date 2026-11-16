@@ -133,8 +133,12 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     yield PagoServicioResponse.rechazada(tx, motivo);
                 }
                 case MARCAR_INCIERTA_PARA_CONCILIACION -> {
-                    String codigo = gpResp.getMensaje() != null ? gpResp.getMensaje().getCodigo() : "INDETERMINADO";
-                    String motivo = gpResp.getMensaje() != null ? gpResp.getMensaje().getTexto() : "Respuesta ambigua";
+                    String codigo = "INDETERMINADO";
+                    String motivo = "Respuesta ambigua";
+                    if (gpResp.getMensaje() != null) {
+                        codigo = gpResp.getMensaje().getCodigo();
+                        motivo = gpResp.getMensaje().getTexto();
+                    }
                     pagoTxService.marcarIncierta(tx.getId(), codigo, motivo);
                     yield PagoServicioResponse.enProceso(tx);
                 }
@@ -171,16 +175,16 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             map.put("idServicio", prod.getIdServicio());
 
             // Reglas oficiales de teléfono/referencia/montoPago según tipoFront e idCatTipoServicio
-            Integer catTipo = prod.getIdCatTipoServicio();
-            Integer tipoFront = prod.getTipoFront();
+            int catTipo = prod.getIdCatTipoServicio() != null ? prod.getIdCatTipoServicio() : -1;
+            int tipoFront = prod.getTipoFront() != null ? prod.getTipoFront() : -1;
 
-            if (catTipo != null && (catTipo == 10 || catTipo == 11)) {
+            if (catTipo == 10 || catTipo == 11) {
                 // Pines redimibles / entretenimiento
                 map.put("telefono", "#1111111111");
-            } else if (tipoFront != null && tipoFront == 1) {
+            } else if (tipoFront == 1) {
                 // Recargas telefónicas
                 map.put("telefono", referenciaCliente.trim());
-            } else if (tipoFront != null && tipoFront == 2) {
+            } else if (tipoFront == 2) {
                 // Pago de servicios
                 map.put("telefono", "1111111111");
                 map.put("referencia", referenciaCliente.trim());

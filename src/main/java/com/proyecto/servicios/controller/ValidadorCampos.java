@@ -33,11 +33,9 @@ public class ValidadorCampos {
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<GenericResponse> dtoValidation(MethodArgumentNotValidException ex) {
-        if (log.isWarnEnabled()) {
-            log.warn("ValidadorCampos capturó fallo de validación en DTO: {}",
-                    ex.getBindingResult() != null ? ex.getBindingResult().getObjectName() : "objeto");
-        }
-        return dtoValidation((Errors) ex.getBindingResult());
+        String objName = (ex != null && ex.getBindingResult() != null) ? ex.getBindingResult().getObjectName() : "objeto";
+        log.warn("ValidadorCampos capturó fallo de validación en DTO: {}", objName);
+        return dtoValidation(ex != null ? ex.getBindingResult() : null);
     }
 
     /**
@@ -50,8 +48,10 @@ public class ValidadorCampos {
         GenericResponse genericResponse = new GenericResponse();
         Map<String, String> listError = new HashMap<>();
 
-        for (FieldError fieldError : errors.getFieldErrors()) {
-            listError.put(fieldError.getField(), fieldError.getDefaultMessage());
+        if (errors != null) {
+            for (FieldError fieldError : errors.getFieldErrors()) {
+                listError.put(fieldError.getField(), fieldError.getDefaultMessage());
+            }
         }
 
         genericResponse.setCodigo(1);
