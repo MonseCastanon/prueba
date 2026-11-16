@@ -98,6 +98,7 @@ configurations.all {
 
 test {
     useJUnitPlatform()
+    finalizedBy jacocoTestReport
 }
 
 springBoot {
@@ -108,7 +109,8 @@ springBoot {
 sonarqube {
     properties {
         property "sonar.host.url", "http://localhost:9000"
-        property "sonar.login", "sqp_d88c4177f56fa356600f72cec7caca3e3744037a"
+        // El token se entrega por entorno: SONAR_TOKEN (nunca se versiona)
+        property "sonar.token", System.getenv("SONAR_TOKEN") ?: ""
         property "sonar.projectKey", "core-project"
         property "sonar.projectName", "core-project"
         property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**,**/util/AesPayloadCipher.java"

@@ -42,6 +42,13 @@ bin/
 ### Mac OS ###
 .DS_Store
 
+### Cobertura y artefactos Web/Mobile ###
+coverage/
+lcov.info
+.dart_tool/
+node_modules/
+.scannerwork/
+
 ### Variables de entorno y secretos ###
 .env
 .env.local
