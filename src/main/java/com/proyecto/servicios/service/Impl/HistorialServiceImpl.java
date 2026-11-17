@@ -1,0 +1,73 @@
+package com.proyecto.servicios.service.Impl;
+
+import com.proyecto.servicios.entity.mongo.CatProductoDocument;
+import com.proyecto.servicios.entity.sf.Transaccion;
+import com.proyecto.servicios.enums.EstadoTransaccion;
+import com.proyecto.servicios.model.response.HistorialCompraResponse;
+import com.proyecto.servicios.model.response.HistorialPaginaResponse;
+import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
+import com.proyecto.servicios.repositorys.sf.TransaccionRepository;
+import com.proyecto.servicios.service.HistorialService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class HistorialServiceImpl implements HistorialService {
+
+    static final int TAMANO_MAXIMO = 50;
+
+    private final TransaccionRepository transaccionRepository;
+    private final CatProductoMongoRepository catalogoRepository;
+
+    public HistorialServiceImpl(TransaccionRepository transaccionRepository,
+                                CatProductoMongoRepository catalogoRepository) {
+        this.transaccionRepository = transaccionRepository;
+        this.catalogoRepository = catalogoRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public HistorialPaginaResponse obtenerComprasExitosas(Long usuarioId, int pagina, int tamano) {
+        if (pagina < 0 || tamano < 1 || tamano > TAMANO_MAXIMO) {
+            throw new IllegalArgumentException(
+                    "Paginación inválida: page >= 0 y size entre 1 y " + TAMANO_MAXIMO);
+        }
+
+        Page<Transaccion> resultado = transaccionRepository
+                .findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
+                        usuarioId, EstadoTransaccion.EXITOSA, PageRequest.of(pagina, tamano));
+
+        Map<Integer, String> descripciones = new HashMap<>();
+        List<HistorialCompraResponse> contenido = resultado.getContent().stream()
+                .map(tx -> aRespuesta(tx, descripciones))
+                .toList();
+
+        return new HistorialPaginaResponse(contenido, resultado.getNumber(), resultado.getSize(),
+                resultado.getTotalElements(), resultado.getTotalPages());
+    }
+
+    private HistorialCompraResponse aRespuesta(Transaccion tx, Map<Integer, String> descripciones) {
+        String descripcion = descripciones.computeIfAbsent(tx.getIdProducto(), this::descripcionDe);
+        return new HistorialCompraResponse(
+                tx.getId(),
+                tx.getReferenciaEnmascarada(),
+                tx.getMonto(),
+                tx.getFechaEnvio(),
+                tx.getAutorizacionProveedor(),
+                tx.getIdProducto(),
+                descripcion);
+    }
+
+    private String descripcionDe(Integer idProducto) {
+        return catalogoRepository.findByIdProducto(idProducto)
+                .map(CatProductoDocument::getProducto)
+                .filter(nombre -> !nombre.isBlank())
+                .orElse("Producto " + idProducto);
+    }
+}

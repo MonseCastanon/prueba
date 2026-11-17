@@ -1,6 +1,7 @@
 package com.proyecto.servicios.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import com.proyecto.servicios.model.response.SesionConflictoResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -58,6 +59,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handlePinBlocked(PinBlockedException ex) {
         log.warn("Operación rechazada por PIN bloqueado: {}", ex.getMessage());
         return buildResponse(HttpStatus.LOCKED, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(SesionActivaExistenteException.class)
+    public ResponseEntity<SesionConflictoResponse> handleSesionConflicto(SesionActivaExistenteException ex) {
+        log.warn("Login rechazado: sesión activa existente en {}", ex.getPlataforma());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new SesionConflictoResponse(ex.getPlataforma(), ex.getFecha(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(OtpInvalidoException.class)
+    public ResponseEntity<Map<String, Object>> handleOtpInvalido(OtpInvalidoException ex) {
+        log.warn("Verificación 2FA rechazada: {}", ex.getCodigo());
+        return buildResponse(ex.getEstado(), ex.getMessage(), Map.of("codigo", ex.getCodigo()));
     }
 
     @ExceptionHandler(TooManyRequestsException.class)

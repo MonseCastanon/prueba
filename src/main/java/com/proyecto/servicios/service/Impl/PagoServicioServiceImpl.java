@@ -161,7 +161,8 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         Transaccion tx = transaccionRepository.findByIdDocumento(request.idDocumento().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("No se encontró transacción con el IdDocumento: " + request.idDocumento()));
 
-        if (user.clienteId() != null && !user.clienteId().equals(tx.getCuenta().getCliente().getId())) {
+        // Aislamiento por usuario autenticado: sin clienteId coincidente se responde como inexistente
+        if (!tx.getCuenta().getCliente().getId().equals(user.clienteId())) {
             throw new ResourceNotFoundException("No se encontró transacción con el IdDocumento: " + request.idDocumento());
         }
 

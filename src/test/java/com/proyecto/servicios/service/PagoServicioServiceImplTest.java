@@ -205,6 +205,31 @@ class PagoServicioServiceImplTest {
     }
 
     @Test
+    @DisplayName("SocketTimeoutException de Feign: INCIERTA, un único envío (sin reintento) y se devuelve el idDocumento")
+    void testPagarSocketTimeoutNoReintenta() throws Exception {
+        when(catalogoValidator.validar(101, 5, "CONTRATO-5555")).thenReturn(productoMock);
+        when(montoValidator.resolver(any(ReglaMonto.class), eq(new BigDecimal("150.00")))).thenReturn(new BigDecimal("150.00"));
+        when(idempotenciaService.calcularRequestHash(anyString(), anyInt(), anyInt(), anyString(), any(BigDecimal.class))).thenReturn("fakeHash");
+        when(idempotenciaService.validarYObtenerPrevia(eq("DOC-12345678"), isNull(), eq("fakeHash"))).thenReturn(Optional.empty());
+        when(upcGenerator.generarUpc()).thenReturn("U000000100001");
+        when(pagoTxService.reservarFondos(any(), any(), any(), anyString(), anyString(), anyString())).thenReturn(transaccionMock);
+        when(objectMapper.writeValueAsString(any())).thenReturn("{\"json\":true}");
+        when(cipher.cifrarJson(anyString())).thenReturn("payloadCifradoBase64");
+        feign.Request feignRequest = feign.Request.create(feign.Request.HttpMethod.POST, "http://localhost/sendTx",
+                java.util.Map.of(), null, java.nio.charset.StandardCharsets.UTF_8, null);
+        when(sendTxClient.sendTxXml(any())).thenThrow(new feign.RetryableException(-1, "Read timed out",
+                feign.Request.HttpMethod.POST, new java.net.SocketTimeoutException("Read timed out"), (Long) null, feignRequest));
+
+        PagoServicioResponse respuesta = pagoServicioService.pagar(request, authUser);
+
+        assertEquals("DOC-12345678", respuesta.idDocumento());
+        assertEquals(EstadoTransaccion.PENDIENTE, respuesta.estado());
+        verify(sendTxClient, times(1)).sendTxXml(any());
+        verify(pagoTxService, times(1)).marcarIncierta(eq(transaccionMock.getId()), eq("TIMEOUT_RED"), anyString());
+        verify(pagoTxService, never()).reversarTransaccion(any(), any());
+    }
+
+    @Test
     @DisplayName("Idempotencia: Solicitud repetida con mismo IdDocumento devuelve el resultado guardado sin tocar Gestopago")
     void testPagarIdempotenciaPrevia() {
         transaccionMock.setEstado(EstadoTransaccion.EXITOSA);
@@ -584,13 +609,13 @@ class PagoServicioServiceImplTest {
     }
 
     @Test
-    @DisplayName("Consultar transacción con usuario sin clienteId (ej. rol admin)")
+    @DisplayName("Consultar con usuario sin clienteId (ej. admin) no expone transacciones ajenas")
     void testConsultarSinClienteId() {
         AuthenticatedUser admin = new AuthenticatedUser(1L, null, "admin@banco.com", "h", "ROLE_ADMIN", java.util.Collections.emptyList(), true);
         when(transaccionRepository.findByIdDocumento("DOC-123456")).thenReturn(Optional.of(transaccionMock));
 
-        PagoServicioResponse resp = pagoServicioService.consultar(new com.proyecto.servicios.model.PagoServicioConsultaRequest("DOC-123456", "9080123456789012"), admin);
-        assertNotNull(resp);
+        assertThrows(ResourceNotFoundException.class, () -> pagoServicioService.consultar(
+                new com.proyecto.servicios.model.PagoServicioConsultaRequest("DOC-123456", "9080123456789012"), admin));
     }
 
     @Test

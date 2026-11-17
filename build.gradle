@@ -96,6 +96,10 @@ configurations.all {
     exclude group: "log4j", module: "log4j"
 }
 
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 test {
     useJUnitPlatform()
     finalizedBy jacocoTestReport

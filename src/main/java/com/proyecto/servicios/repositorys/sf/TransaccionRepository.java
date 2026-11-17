@@ -2,6 +2,8 @@ package com.proyecto.servicios.repositorys.sf;
 
 import com.proyecto.servicios.entity.sf.Transaccion;
 import com.proyecto.servicios.enums.EstadoTransaccion;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +24,13 @@ public interface TransaccionRepository extends JpaRepository<Transaccion, UUID> 
     Optional<Transaccion> findByIdDocumento(String idDocumento);
 
     Optional<Transaccion> findByUpc(String upc);
+
+    /**
+     * Historial aislado por usuario (BOLA): solo transacciones del usuario dado en el estado indicado,
+     * de la más reciente a la más antigua.
+     */
+    Page<Transaccion> findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
+            Long usuarioId, EstadoTransaccion estado, Pageable pageable);
 
     List<Transaccion> findTop50ByEstadoInAndFechaEnvioBetweenOrderByFechaEnvioAsc(
             Collection<EstadoTransaccion> estados,

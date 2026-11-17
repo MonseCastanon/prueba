@@ -1,57 +1,32 @@
 package com.proyecto.servicios.service;
 
-import com.proyecto.servicios.config.security.JwtTokenProvider;
-import com.proyecto.servicios.entity.sf.Usuario;
-import com.proyecto.servicios.exception.InvalidCredentialsException;
 import com.proyecto.servicios.model.LoginRequest;
-import com.proyecto.servicios.model.LoginResponse;
-import com.proyecto.servicios.repositorys.sf.UsuarioRepository;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.proyecto.servicios.model.request.ForzarCierreSesionRequest;
+import com.proyecto.servicios.model.request.ReenvioOtpRequest;
+import com.proyecto.servicios.model.request.VerificacionOtpRequest;
+import com.proyecto.servicios.model.response.AuthTokenResponse;
+import com.proyecto.servicios.model.response.PreAuthResponse;
 
-@Slf4j
-@Service
-public class AuthService {
+public interface AuthService {
 
-    private final UsuarioRepository usuarioRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider tokenProvider;
+    /**
+     * Valida credenciales y sesión única; emite un preAuthToken y envía el OTP por correo.
+     *
+     * @throws com.proyecto.servicios.exception.SesionActivaExistenteException si ya existe una sesión activa (HTTP 409)
+     */
+    PreAuthResponse login(LoginRequest request);
 
-    public AuthService(UsuarioRepository usuarioRepository,
-            PasswordEncoder passwordEncoder,
-            JwtTokenProvider tokenProvider) {
-        this.usuarioRepository = usuarioRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.tokenProvider = tokenProvider;
-    }
+    /**
+     * Valida credenciales, revoca las sesiones previas y continúa con el segundo factor.
+     */
+    PreAuthResponse forzarCierreSesion(ForzarCierreSesionRequest request);
 
-    @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
-        log.info("Intento de login para usuario: {}", request.getCorreo());
+    /**
+     * Valida el OTP y emite el JWT definitivo registrando la sesión activa.
+     */
+    AuthTokenResponse validarOtp(VerificacionOtpRequest request, String ipOrigen, String dispositivoInfo);
 
-        Usuario usuario = usuarioRepository.findByCorreo(request.getCorreo().toLowerCase())
-                .orElseThrow(() -> new InvalidCredentialsException("Credenciales inválidas"));
+    void reenviarOtp(ReenvioOtpRequest request);
 
-        if (!Boolean.TRUE.equals(usuario.getActivo()) || (usuario.getCliente() != null && !Boolean.TRUE.equals(usuario.getCliente().getActivo()))) {
-            throw new InvalidCredentialsException("Usuario inactivo en el sistema");
-        }
-
-        if (!passwordEncoder.matches(request.getPassword(), usuario.getPasswordHash())) {
-            throw new InvalidCredentialsException("Credenciales inválidas");
-        }
-
-        Long clienteId = usuario.getCliente() != null ? usuario.getCliente().getId() : null;
-        String token = tokenProvider.generateToken(usuario.getCorreo(), usuario.getRol(), clienteId);
-
-        return LoginResponse.builder()
-                .token(token)
-                .tokenType("Bearer")
-                .expiresIn(tokenProvider.getExpirationTime())
-                .correo(usuario.getCorreo())
-                .rol(usuario.getRol())
-                .clienteId(clienteId)
-                .build();
-    }
+    void logout(String authorizationHeader);
 }

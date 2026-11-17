@@ -50,7 +50,9 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 // Endpoints Públicos
-                .requestMatchers("/auth/**").permitAll()
+                .requestMatchers("/auth/logout").authenticated()
+                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/forzar-cierre-sesion",
+                        "/auth/2fa/validar", "/auth/2fa/reenviar").permitAll()
                 .requestMatchers(HttpMethod.POST, "/clientes").permitAll() // Onboarding inicial
                 .requestMatchers("/catalogos/**").permitAll() // Catálogos públicos
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
