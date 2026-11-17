@@ -24,6 +24,14 @@ services:
     volumes:
       - mongo_data:/data/db
 
+  mailhog:
+    image: mailhog/mailhog
+    container_name: ecommerce-mailhog
+    ports:
+      - "1025:1025" # Servidor SMTP para 2FA
+      - "8025:8025" # Bandeja de entrada visual en navegador
+
+
   sonarqube:
     image: sonarqube:community
     container_name: ecommerce-sonarqube
