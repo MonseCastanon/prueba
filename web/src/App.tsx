@@ -1,7 +1,13 @@
+import { BrowserRouter } from 'react-router-dom'
+import { AppRouter } from './core/router/AppRouter'
+import { AuthProvider } from './features/auth/context/AuthContext'
+
 export default function App() {
   return (
-    <main>
-      <h1>Ecommerce</h1>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRouter />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
