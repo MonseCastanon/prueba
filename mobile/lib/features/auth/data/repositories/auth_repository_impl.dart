@@ -1,4 +1,5 @@
 import '../../domain/entities/auth_status.dart';
+import '../../domain/entities/registration_data.dart';
 import '../../domain/entities/user_session.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_local_data_source.dart';
@@ -6,6 +7,7 @@ import '../datasources/auth_remote_data_source.dart';
 import '../models/login_request_model.dart';
 import '../models/login_response_model.dart';
 import '../models/otp_validation_model.dart';
+import '../models/register_client_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl({
@@ -68,5 +70,10 @@ class AuthRepositoryImpl implements AuthRepository {
     } finally {
       await _local.clearSession();
     }
+  }
+
+  @override
+  Future<RegisteredClientResult> registerClient(RegistrationInput input) {
+    return _remote.registerClient(RegisterClientRequestModel(input));
   }
 }

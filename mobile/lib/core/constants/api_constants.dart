@@ -14,6 +14,7 @@ class ApiConstants {
   static const String verifyOtpEndpoint = '/auth/2fa/validar';
   static const String resendOtpEndpoint = '/auth/2fa/reenviar';
   static const String logoutEndpoint = '/auth/logout';
+  static const String registerClientEndpoint = '/clientes';
 
   static const String catalogEndpoint = '/api/v1/productos/catalogo';
   static const String purchaseEndpoint = '/pagos-servicios';

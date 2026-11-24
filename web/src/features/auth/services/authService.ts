@@ -1,6 +1,9 @@
 import { axiosClient } from '../../../core/api/axiosClient'
+import type { ApiResponse } from '../../../core/types/apiResponse'
 import type {
   AuthTokenResponse,
+  ClienteRegistradoResponse,
+  ClienteRegistroPayload,
   LoginCredentials,
   PreAuthResponse,
   ReenvioOtpPayload,
@@ -32,5 +35,23 @@ export const authService = {
 
   async logout(): Promise<void> {
     await axiosClient.post('/auth/logout')
+  },
+
+  async registerClient(
+    payload: ClienteRegistroPayload,
+  ): Promise<ApiResponse<ClienteRegistradoResponse>> {
+    const response = await axiosClient.post<ApiResponse<ClienteRegistradoResponse>>(
+      '/clientes',
+      payload,
+    )
+    return response.data
+  },
+
+  async fetchAuthenticatedProfile(): Promise<ClienteRegistradoResponse | null> {
+    const response = await axiosClient.post<ApiResponse<ClienteRegistradoResponse[]>>(
+      '/clientes/consulta',
+      {},
+    )
+    return response.data?.datos?.[0] ?? null
   },
 }

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
 import { LoginForm } from '../components/LoginForm'
 import { OtpModal } from '../components/OtpModal'
@@ -61,6 +61,13 @@ export function LoginPage() {
         {!preAuthToken && <ErrorAlert message={error} />}
 
         <LoginForm loading={loading} onSubmit={handleLogin} />
+
+        <div className="auth-switch-container">
+          <span>¿Aún no tiene cuenta? </span>
+          <Link to="/registro" className="auth-switch-link">
+            Regístrese aquí
+          </Link>
+        </div>
       </div>
 
       <SessionConflictModal

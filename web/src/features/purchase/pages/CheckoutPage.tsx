@@ -99,58 +99,95 @@ export function CheckoutPage() {
   }
 
   if (result) {
+    const statusHeaderVariant =
+      result.estado === 'EXITOSA'
+        ? 'receipt-header-primary'
+        : result.estado === 'RECHAZADA' || result.estado === 'REVERSADA'
+          ? 'receipt-header-danger'
+          : 'receipt-header-warning'
+
+    const statusIconName =
+      result.estado === 'EXITOSA'
+        ? 'check_circle'
+        : result.estado === 'RECHAZADA' || result.estado === 'REVERSADA'
+          ? 'cancel'
+          : 'schedule'
+
     return (
       <div className="checkout-page">
-        <div className="transaction-result-card">
-          <h1>Resultado de la Transacción</h1>
-          <ResultStatusBadge estado={result.estado} />
-          <p className="result-message">{result.mensaje}</p>
-          <dl className="summary-list">
-            <div>
-              <dt>IDDocumento (Idempotencia):</dt>
-              <dd>{result.idDocumento}</dd>
-            </div>
-            <div>
-              <dt>Cuenta cargo:</dt>
-              <dd>{result.numeroCuenta}</dd>
-            </div>
-            <div>
-              <dt>Referencia:</dt>
-              <dd>{result.referencia}</dd>
-            </div>
-            <div>
-              <dt>Monto:</dt>
-              <dd>{formatCurrency(result.monto)}</dd>
-            </div>
-            {result.numAutorizacion && (
-              <div>
-                <dt>Folio / Autorización:</dt>
-                <dd>{result.numAutorizacion}</dd>
+        <div className="transaction-result-card receipt-voucher">
+          <div className={`receipt-status-header ${statusHeaderVariant}`}>
+            <span className="material-symbols-outlined receipt-status-icon" aria-hidden="true">
+              {statusIconName}
+            </span>
+            <h1>Resultado de la Transacción</h1>
+            <ResultStatusBadge estado={result.estado} />
+            <p className="result-message">{result.mensaje}</p>
+          </div>
+
+          <div className="receipt-amount-hero">
+            <span className="receipt-amount-label">{product.producto}</span>
+            <strong className="receipt-amount-value">
+              {formatCurrency(result.monto)}
+            </strong>
+          </div>
+
+          <div className="receipt-divider" aria-hidden="true" />
+
+          <div className="receipt-body">
+            <h2 className="receipt-section-title">Comprobante de Operación</h2>
+            <dl className="summary-list receipt-details-grid">
+              <div className="receipt-detail-item">
+                <dt>IDDocumento (Idempotencia):</dt>
+                <dd className="receipt-mono">{result.idDocumento}</dd>
               </div>
-            )}
-            <div>
-              <dt>Fecha:</dt>
-              <dd>{formatDateTime(result.fecha)}</dd>
-            </div>
-          </dl>
-          <div className="result-actions">
-            {(result.estado === 'PENDIENTE' || result.estado === 'INCIERTA') && (
+              <div className="receipt-detail-item">
+                <dt>Cuenta cargo:</dt>
+                <dd className="receipt-mono">{result.numeroCuenta}</dd>
+              </div>
+              <div className="receipt-detail-item">
+                <dt>Referencia:</dt>
+                <dd className="receipt-mono">{result.referencia}</dd>
+              </div>
+              <div className="receipt-detail-item">
+                <dt>Monto:</dt>
+                <dd>{formatCurrency(result.monto)}</dd>
+              </div>
+              {result.numAutorizacion && (
+                <div className="receipt-detail-item highlight">
+                  <dt>Folio / Autorización:</dt>
+                  <dd className="receipt-folio-badge">{result.numAutorizacion}</dd>
+                </div>
+              )}
+              <div className="receipt-detail-item">
+                <dt>Fecha:</dt>
+                <dd>{formatDateTime(result.fecha)}</dd>
+              </div>
+            </dl>
+
+            <div className="result-actions receipt-actions">
+              {(result.estado === 'PENDIENTE' || result.estado === 'INCIERTA') && (
+                <button
+                  type="button"
+                  onClick={() => void verifyStatus(result.idDocumento, numeroCuenta)}
+                  disabled={isBusy}
+                  aria-busy={isBusy}
+                  className="btn-secondary"
+                >
+                  Consultar estatus nuevamente
+                </button>
+              )}
+              <Link to="/historial" className="btn-primary">
+                Ir a mi historial
+              </Link>
               <button
                 type="button"
-                onClick={() => void verifyStatus(result.idDocumento, numeroCuenta)}
-                disabled={isBusy}
-                aria-busy={isBusy}
+                onClick={resetPurchase}
                 className="btn-secondary"
               >
-                Consultar estatus nuevamente
+                Nueva operación
               </button>
-            )}
-            <Link to="/historial" className="btn-primary">
-              Ir a mi historial
-            </Link>
-            <button type="button" onClick={resetPurchase} className="btn-secondary">
-              Nueva operación
-            </button>
+            </div>
           </div>
         </div>
       </div>
@@ -159,7 +196,21 @@ export function CheckoutPage() {
 
   return (
     <div className="checkout-page">
-      <h1>Confirmar Compra</h1>
+      <div className="checkout-top-header">
+        <div>
+          <span className="checkout-step-tag">AUTORIZACIÓN BANCARIA</span>
+          <h1>Confirmar Compra</h1>
+          <p className="checkout-subtitle">
+            Complete la referencia del servicio y confirme el pago con su PIN de seguridad.
+          </p>
+        </div>
+        <div className="checkout-security-pill">
+          <span className="material-symbols-outlined checkout-pill-icon" aria-hidden="true">
+            lock
+          </span>
+          <span>Transacción cifrada e idempotente</span>
+        </div>
+      </div>
 
       {status === 'VERIFYING' && (
         <LoadingSpinner label="Verificando transacción con el servidor..." />
@@ -185,60 +236,100 @@ export function CheckoutPage() {
 
       <div className="checkout-layout">
         <form onSubmit={handleOpenPinModal} noValidate className="checkout-form">
-          <div className="form-group">
-            <label htmlFor="checkout-cuenta">Número de cuenta bancaria (10-20 dígitos)</label>
-            <input
-              id="checkout-cuenta"
-              type="text"
-              inputMode="numeric"
-              value={numeroCuenta}
-              onChange={(e) => setNumeroCuenta(e.target.value.replace(/\D/g, ''))}
-              disabled={isBusy}
-              required
-            />
-          </div>
+          <div className="checkout-brick">
+            <div className="checkout-brick-header">
+              <div>
+                <h2 className="checkout-brick-title">Medio de Pago</h2>
+                <p className="checkout-brick-desc">
+                  Cuenta bancaria de donde se realizará el cargo directo.
+                </p>
+              </div>
+            </div>
 
-          <div className="form-group">
-            <label htmlFor="checkout-referencia">
-              Referencia o número telefónico ({product.tipoReferencia ?? 'Obligatorio'})
-            </label>
-            <input
-              id="checkout-referencia"
-              type="text"
-              value={referencia}
-              onChange={(e) => setReferencia(e.target.value)}
-              placeholder="Ej. 5512345678"
-              disabled={isBusy}
-              required
-            />
-          </div>
-
-          {!isFixedPrice && (
             <div className="form-group">
-              <label htmlFor="checkout-monto">Monto a pagar (MXN)</label>
+              <label htmlFor="checkout-cuenta">
+                Número de cuenta bancaria (10-20 dígitos)
+              </label>
               <input
-                id="checkout-monto"
-                type="number"
-                step="0.01"
-                min="1"
-                value={customMonto}
-                onChange={(e) => setCustomMonto(e.target.value)}
+                id="checkout-cuenta"
+                type="text"
+                inputMode="numeric"
+                value={numeroCuenta}
+                onChange={(e) => setNumeroCuenta(e.target.value.replace(/\D/g, ''))}
                 disabled={isBusy}
                 required
               />
+              <span className="field-helper-text">
+                Ingrese los dígitos de su cuenta activa sin espacios.
+              </span>
             </div>
-          )}
+          </div>
+
+          <div className="checkout-brick">
+            <div className="checkout-brick-header">
+              <div>
+                <h2 className="checkout-brick-title">Datos del Servicio a Pagar</h2>
+                <p className="checkout-brick-desc">
+                  Destinatario o referencia para aplicar su {product.producto}.
+                </p>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="checkout-referencia">
+                Referencia o número telefónico ({product.tipoReferencia ?? 'Obligatorio'})
+              </label>
+              <input
+                id="checkout-referencia"
+                type="text"
+                value={referencia}
+                onChange={(e) => setReferencia(e.target.value)}
+                placeholder="Ej. 5512345678"
+                disabled={isBusy}
+                required
+              />
+              <span className="field-helper-text">
+                Verifique que el número o contrato sea correcto antes de autorizar.
+              </span>
+            </div>
+
+            {!isFixedPrice && (
+              <div className="form-group">
+                <label htmlFor="checkout-monto">Monto a pagar (MXN)</label>
+                <input
+                  id="checkout-monto"
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  value={customMonto}
+                  onChange={(e) => setCustomMonto(e.target.value)}
+                  disabled={isBusy}
+                  required
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="checkout-protection-note">
+            <span className="material-symbols-outlined checkout-note-icon" aria-hidden="true">
+              verified_user
+            </span>
+            <span>
+              Al continuar se solicitará su <strong>PIN transaccional</strong> para
+              firmar la operación.
+            </span>
+          </div>
 
           <div className="checkout-actions">
             <button
               type="submit"
               disabled={isBusy}
               aria-busy={isBusy}
-              className="btn-primary"
+              className="btn-primary checkout-btn-pay"
             >
               {isBusy ? 'Procesando...' : 'Comprar'}
             </button>
-            <Link to="/catalogo" className="btn-secondary">
+            <Link to="/catalogo" className="btn-secondary checkout-btn-cancel">
               Cancelar
             </Link>
           </div>

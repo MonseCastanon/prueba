@@ -3,6 +3,8 @@ export interface StoredSession {
   readonly correo: string
   readonly rol: string
   readonly clienteId: number | null
+  readonly nombre?: string | null
+  readonly apellidoPaterno?: string | null
 }
 
 const SESSION_KEY = 'ecommerce_active_session'

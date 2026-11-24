@@ -60,4 +60,14 @@ class OtpCorreoServiceTest {
         assertFalse(ex.getMessage().contains("482915"));
         assertEquals(502, ex.getStatusCode());
     }
+
+    @Test
+    @DisplayName("Cuando fallbackLocal está activo y SMTP falla, respalda el correo localmente sin interrumpir el login")
+    void respaldoLocalCuandoSmtpFalla() {
+        OtpCorreoServiceImpl serviceConFallback = new OtpCorreoServiceImpl(
+                mailSender, "", true, "destino.real@gmail.com");
+        doThrow(new MailSendException("smtp bloqueado")).when(mailSender).send(any(MimeMessage.class));
+
+        assertDoesNotThrow(() -> serviceConFallback.enviarCodigo("demo@ecommerce.com", "482915", 3));
+    }
 }

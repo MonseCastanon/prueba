@@ -75,13 +75,15 @@ public class AuthServiceImpl implements AuthService {
         dosFactoresService.validar(usuario.getId(), request.codigo());
 
         Long clienteId = usuario.getCliente() != null ? usuario.getCliente().getId() : null;
+        String nombre = usuario.getCliente() != null ? usuario.getCliente().getNombre() : null;
+        String apellidoPaterno = usuario.getCliente() != null ? usuario.getCliente().getApellidoPaterno() : null;
         UUID sesionId = UUID.randomUUID();
         String token = tokenProvider.generateToken(usuario.getCorreo(), usuario.getRol(), clienteId, sesionId, plataforma);
         sesionService.registrar(sesionId, usuario.getId(), HashUtil.sha256Hex(token), plataforma,
                 dispositivoInfo, ipOrigen);
 
         return new AuthTokenResponse(token, "Bearer", tokenProvider.getExpirationTime(),
-                usuario.getCorreo(), usuario.getRol(), clienteId, plataforma);
+                usuario.getCorreo(), usuario.getRol(), clienteId, plataforma, nombre, apellidoPaterno);
     }
 
     @Override

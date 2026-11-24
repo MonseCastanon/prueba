@@ -45,7 +45,10 @@ export function PinModal({ open, isBusy, onConfirmPin, onCancel }: PinModalProps
       aria-modal="true"
       aria-labelledby="pin-modal-title"
     >
-      <div className="modal-card">
+      <div className="modal-card pin-modal-card">
+        <div className="pin-modal-badge" aria-hidden="true">
+          <span className="material-symbols-outlined">lock</span>
+        </div>
         <h2 id="pin-modal-title">Autorización con PIN Transaccional</h2>
         <p className="modal-subtitle">
           Ingrese su PIN de seguridad de 4 a 6 dígitos para autorizar el cargo.
@@ -69,6 +72,7 @@ export function PinModal({ open, isBusy, onConfirmPin, onCancel }: PinModalProps
               onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
               placeholder="••••"
               autoComplete="off"
+              className="pin-security-input"
               disabled={isBusy}
               required
             />
@@ -86,7 +90,7 @@ export function PinModal({ open, isBusy, onConfirmPin, onCancel }: PinModalProps
               type="button"
               onClick={onCancel}
               disabled={isBusy}
-              className="btn-secondary"
+              className="btn-cancel"
             >
               Cancelar
             </button>

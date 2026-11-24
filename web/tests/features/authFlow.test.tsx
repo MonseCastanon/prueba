@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { AuthGuard } from '../../src/core/guards/AuthGuard'
 import { sessionStore } from '../../src/core/security/sessionStore'
 import { AuthProvider } from '../../src/features/auth/context/AuthContext'
 import { LoginPage } from '../../src/features/auth/pages/LoginPage'
+import { RegisterPage } from '../../src/features/auth/pages/RegisterPage'
 import { authService } from '../../src/features/auth/services/authService'
 import { MainLayout } from '../../src/shared/layouts/MainLayout'
 
@@ -76,6 +77,7 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/registro" element={<RegisterPage />} />
             <Route
               path="/catalogo"
               element={
@@ -113,66 +115,88 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
   })
 
   it('completa el flujo Login -> OTP 2FA (con reenvío) -> acceso a ruta privada y logout', async () => {
-    vi.spyOn(authService, 'login').mockResolvedValue({
-      preAuthToken: 'pre-tok',
-      expiresIn: 300000,
-      mensaje: 'Código enviado',
-    })
-    vi.spyOn(authService, 'resendOtp').mockResolvedValue()
-    vi.spyOn(authService, 'verifyOtp').mockResolvedValue({
-      token: 'jwt-ok',
-      tokenType: 'Bearer',
-      expiresIn: 86400000,
-      correo: 'ana@empresa.com',
-      rol: 'ROLE_CLIENTE',
-      clienteId: 10,
-      plataforma: 'WEB',
-    })
-    vi.spyOn(authService, 'logout').mockResolvedValue()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.spyOn(authService, 'login').mockResolvedValue({
+        preAuthToken: 'pre-tok',
+        expiresIn: 300000,
+        mensaje: 'Código enviado',
+      })
+      vi.spyOn(authService, 'resendOtp').mockResolvedValue()
+      vi.spyOn(authService, 'verifyOtp').mockResolvedValue({
+        token: 'jwt-ok',
+        tokenType: 'Bearer',
+        expiresIn: 86400000,
+        correo: 'ana@empresa.com',
+        rol: 'ROLE_CLIENTE',
+        clienteId: 10,
+        plataforma: 'WEB',
+        nombre: 'Ana María',
+        apellidoPaterno: 'García',
+      })
+      vi.spyOn(authService, 'logout').mockResolvedValue()
 
-    renderWithRouter('/login')
+      renderWithRouter('/login')
 
-    fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
-      target: { value: 'ana@empresa.com' },
-    })
-    fireEvent.change(screen.getByLabelText(/Contraseña/i), {
-      target: { value: 'Password123' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Iniciar Sesión/i }))
+      fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
+        target: { value: 'ana@empresa.com' },
+      })
+      fireEvent.change(screen.getByLabelText(/Contraseña/i), {
+        target: { value: 'Password123' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: /Iniciar Sesión/i }))
 
-    expect(
-      await screen.findByRole('heading', { name: /Verificación en dos pasos/i }),
-    ).toBeInTheDocument()
-
-    // Probar validación de longitud de OTP
-    fireEvent.change(screen.getByLabelText(/Código de verificación/i), {
-      target: { value: '12' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Verificar Código/i }))
-    expect(await screen.findByText(/exactamente 6 dígitos/i)).toBeInTheDocument()
-
-    // Probar reenvío de código
-    fireEvent.click(screen.getByRole('button', { name: /Reenviar código/i }))
-    expect(
-      await screen.findByText(/Se ha enviado un nuevo código/i),
-    ).toBeInTheDocument()
-
-    // Ingresar código válido de 6 dígitos
-    fireEvent.change(screen.getByLabelText(/Código de verificación/i), {
-      target: { value: '123456' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Verificar Código/i }))
-
-    expect(await screen.findByText('Vista Privada Catálogo')).toBeInTheDocument()
-    expect(screen.getByText('ana@empresa.com')).toBeInTheDocument()
-
-    // Cerrar sesión desde el Header
-    fireEvent.click(screen.getByRole('button', { name: /Cerrar Sesión/i }))
-    await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Acceso al Comercio Digital/i }),
+        await screen.findByRole('heading', { name: /Verificación en dos pasos/i }),
       ).toBeInTheDocument()
-    })
+
+      // El botón de reenviar inicia deshabilitado por 60 segundos
+      const resendBtnInitial = screen.getByRole('button', {
+        name: /Reenviar código \(60s\)/i,
+      })
+      expect(resendBtnInitial).toBeDisabled()
+
+      // Probar validación de longitud de OTP
+      fireEvent.change(screen.getByLabelText(/Código de verificación/i), {
+        target: { value: '12' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: /Verificar Código/i }))
+      expect(await screen.findByText(/exactamente 6 dígitos/i)).toBeInTheDocument()
+
+      // Avanzar 60 segundos para habilitar el botón de reenvío
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      const resendBtnEnabled = await screen.findByRole('button', {
+        name: /^Reenviar código$/i,
+      })
+      expect(resendBtnEnabled).toBeEnabled()
+
+      // Probar reenvío de código
+      fireEvent.click(resendBtnEnabled)
+      expect(
+        await screen.findByText(/Se ha enviado un nuevo código/i),
+      ).toBeInTheDocument()
+
+      // Ingresar código válido de 6 dígitos
+      fireEvent.change(screen.getByLabelText(/Código de verificación/i), {
+        target: { value: '123456' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: /Verificar Código/i }))
+
+      expect(await screen.findByText('Vista Privada Catálogo')).toBeInTheDocument()
+      expect(screen.getByText('Ana García')).toBeInTheDocument()
+
+      // Cerrar sesión desde el Header
+      fireEvent.click(screen.getByRole('button', { name: /Cerrar Sesión/i }))
+      await waitFor(() => {
+        expect(
+          screen.getByRole('heading', { name: /Acceso al Comercio Digital/i }),
+        ).toBeInTheDocument()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('muestra SessionConflictModal ante HTTP 409 y permite forzar el cierre de la otra sesión', async () => {
@@ -220,6 +244,136 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
 
     expect(
       await screen.findByRole('heading', { name: /Verificación en dos pasos/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('permite navegar a /registro, valida campos de onboarding y registra un cliente nuevo exitosamente', async () => {
+    vi.spyOn(authService, 'registerClient').mockResolvedValueOnce({
+      timestamp: '2026-01-01T10:00:00Z',
+      status: 201,
+      mensaje: 'Cliente registrado exitosamente',
+      datos: {
+        id: 55,
+        nombre: 'Juan',
+        apellidoPaterno: 'Perez',
+        apellidoMaterno: 'Lopez',
+        correo: 'juan.perez@dominio.com',
+        curp: 'PELJ950815HDFRPR01',
+        rfc: 'PELJ950815XXX',
+        cuentas: [
+          {
+            id: 1,
+            numeroCuenta: '9080112233445566',
+            saldo: 100.0,
+            estatus: 'ACTIVA',
+            activa: true,
+          },
+        ],
+      },
+    })
+
+    renderWithRouter('/login')
+
+    fireEvent.click(screen.getByRole('link', { name: /Regístrese aquí/i }))
+    expect(
+      await screen.findByRole('heading', { name: /Apertura de Cuenta Digital/i }),
+    ).toBeInTheDocument()
+
+    // Paso 1 (25%): Intentar continuar vacío -> valida nombre
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25')
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
+    expect(
+      await screen.findByText(/El nombre es obligatorio y solo debe contener letras/i),
+    ).toBeInTheDocument()
+
+    // Llenar Paso 1: Datos Personales
+    fireEvent.change(screen.getByLabelText(/^Nombre \*/i), { target: { value: 'Juan' } })
+    fireEvent.change(screen.getByLabelText(/Apellido paterno \*/i), {
+      target: { value: 'Perez' },
+    })
+    fireEvent.change(screen.getByLabelText(/Apellido materno \*/i), {
+      target: { value: 'Lopez' },
+    })
+    fireEvent.change(screen.getByLabelText(/Fecha de nacimiento \*/i), {
+      target: { value: '1995-08-15' },
+    })
+    fireEvent.change(screen.getByLabelText(/CURP \(18 caracteres\) \*/i), {
+      target: { value: 'pelj950815hdfrpr01' },
+    })
+    fireEvent.change(screen.getByLabelText(/RFC \(13 caracteres\) \*/i), {
+      target: { value: 'pelj950815xxx' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
+
+    // Paso 2 (50%): Contacto y Laboral
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+    })
+    fireEvent.change(screen.getByLabelText(/Correo electrónico \*/i), {
+      target: { value: 'juan.perez@dominio.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/Teléfono móvil \(10 dígitos\) \*/i), {
+      target: { value: '5512345678' },
+    })
+    fireEvent.change(screen.getByLabelText(/Ocupación \*/i), {
+      target: { value: 'Ingeniero de Software' },
+    })
+    fireEvent.change(screen.getByLabelText(/Empresa \*/i), {
+      target: { value: 'Tech Solutions SA' },
+    })
+    fireEvent.change(screen.getByLabelText(/Ingreso mensual \(MXN\) \*/i), {
+      target: { value: '45000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
+
+    // Paso 3 (75%): Domicilio
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
+    })
+    fireEvent.change(screen.getByLabelText(/^Calle \*/i), {
+      target: { value: 'Av. Insurgentes Sur' },
+    })
+    fireEvent.change(screen.getByLabelText(/Número exterior \*/i), {
+      target: { value: '1602' },
+    })
+    fireEvent.change(screen.getByLabelText(/Colonia \*/i), {
+      target: { value: 'Credito Constructor' },
+    })
+    fireEvent.change(screen.getByLabelText(/Municipio o Alcaldía \*/i), {
+      target: { value: 'Benito Juarez' },
+    })
+    fireEvent.change(screen.getByLabelText(/^Estado \*/i), {
+      target: { value: 'Ciudad de Mexico' },
+    })
+    fireEvent.change(screen.getByLabelText(/Código postal \(5 dígitos\) \*/i), {
+      target: { value: '03940' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
+
+    // Paso 4 (100%): Seguridad y PIN
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+    })
+    fireEvent.change(screen.getByLabelText(/^Contraseña \*/i), {
+      target: { value: 'SeguroPass2026*' },
+    })
+    fireEvent.change(screen.getByLabelText(/Confirmar contraseña \*/i), {
+      target: { value: 'SeguroPass2026*' },
+    })
+    fireEvent.change(screen.getByLabelText(/PIN transaccional \(4 a 6 dígitos\) \*/i), {
+      target: { value: '4829' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Crear Cuenta Digital/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: /¡Registro completado exitosamente!/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('9080112233445566')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Ir a Iniciar Sesión/i }))
+    expect(
+      await screen.findByRole('heading', { name: /Acceso al Comercio Digital/i }),
     ).toBeInTheDocument()
   })
 })

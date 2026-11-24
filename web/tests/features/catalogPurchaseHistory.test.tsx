@@ -158,9 +158,14 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     expect(screen.getByText('Pago CFE Luz')).toBeInTheDocument()
     expect(getCatalogSpy).toHaveBeenCalledTimes(1)
 
-    // Filtrar por categoría Electricidad
-    fireEvent.click(screen.getByRole('button', { name: 'Electricidad' }))
+    // Filtrar por categoría Electricidad seleccionándola en la lista
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Electricidad' }))
     expect(screen.queryByText('Recarga Telcel $100')).not.toBeInTheDocument()
+    expect(screen.getByText('Pago CFE Luz')).toBeInTheDocument()
+
+    // Seleccionar también Telefonía (selección múltiple en la lista)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Telefonía' }))
+    expect(screen.getByText('Recarga Telcel $100')).toBeInTheDocument()
     expect(screen.getByText('Pago CFE Luz')).toBeInTheDocument()
 
     // Volver a TODAS y filtrar por texto

@@ -6,6 +6,7 @@ import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/login_usecase.dart';
 import '../../features/auth/domain/usecases/logout_usecase.dart';
+import '../../features/auth/domain/usecases/register_client_usecase.dart';
 import '../../features/auth/domain/usecases/terminate_other_sessions_usecase.dart';
 import '../../features/auth/domain/usecases/verify_otp_usecase.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
@@ -104,6 +105,9 @@ Future<void> initDependencies({
   sl.registerLazySingleton<LogoutUseCase>(
     () => LogoutUseCase(sl<AuthRepository>()),
   );
+  sl.registerLazySingleton<RegisterClientUseCase>(
+    () => RegisterClientUseCase(sl<AuthRepository>()),
+  );
   sl.registerLazySingleton<GetCatalogUseCase>(
     () => GetCatalogUseCase(sl<CatalogRepository>()),
   );
@@ -127,6 +131,7 @@ Future<void> initDependencies({
       verifyOtpUseCase: sl<VerifyOtpUseCase>(),
       terminateOtherSessionsUseCase: sl<TerminateOtherSessionsUseCase>(),
       logoutUseCase: sl<LogoutUseCase>(),
+      registerClientUseCase: sl<RegisterClientUseCase>(),
     );
     sl<AuthInterceptor>().setOnSessionExpired((String reason) {
       bloc.add(AuthSessionExpiredEvent(reason: reason));

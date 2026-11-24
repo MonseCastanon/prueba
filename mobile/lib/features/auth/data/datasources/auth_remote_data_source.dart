@@ -4,6 +4,7 @@ import '../../../../core/network/error_interceptor.dart';
 import '../models/login_request_model.dart';
 import '../models/login_response_model.dart';
 import '../models/otp_validation_model.dart';
+import '../models/register_client_model.dart';
 
 abstract class AuthRemoteDataSource {
   Future<PreAuthResponseModel> login(LoginRequestModel request);
@@ -11,6 +12,9 @@ abstract class AuthRemoteDataSource {
   Future<LoginResponseModel> verifyOtp(OtpValidationModel request);
   Future<void> resendOtp(String preAuthToken);
   Future<void> logout();
+  Future<RegisteredClientResponseModel> registerClient(
+    RegisterClientRequestModel request,
+  );
 }
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
@@ -84,6 +88,24 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<void> logout() async {
     try {
       await _dio.post<Map<String, Object?>>(ApiConstants.logoutEndpoint);
+    } on DioException catch (e) {
+      throw ErrorInterceptor.mapDioException(e);
+    }
+  }
+
+  @override
+  Future<RegisteredClientResponseModel> registerClient(
+    RegisterClientRequestModel request,
+  ) async {
+    try {
+      final Response<Map<String, Object?>> response =
+          await _dio.post<Map<String, Object?>>(
+        ApiConstants.registerClientEndpoint,
+        data: request.toJson(),
+      );
+      return RegisteredClientResponseModel.fromJson(
+        response.data ?? const <String, Object?>{},
+      );
     } on DioException catch (e) {
       throw ErrorInterceptor.mapDioException(e);
     }

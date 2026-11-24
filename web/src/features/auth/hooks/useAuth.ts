@@ -126,6 +126,11 @@ export function useAuth(): UseAuthReturn {
       return true
     } catch (err: unknown) {
       const classified = classifyError(err)
+      if (classified.status === 401) {
+        setPreAuthToken(null)
+        setError('La sesión de verificación expiró. Inicie sesión nuevamente para recibir un código nuevo.')
+        return false
+      }
       setError(classified.message)
       return false
     } finally {

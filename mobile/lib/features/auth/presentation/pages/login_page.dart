@@ -6,6 +6,7 @@ import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/session_conflict_dialog.dart';
+import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -127,6 +128,23 @@ class _LoginPageState extends State<LoginPage> {
                         child: Text(
                           state.loading ? 'Validando...' : 'Iniciar Sesión',
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        key: const Key('login_go_to_register_button'),
+                        onPressed: state.loading
+                            ? null
+                            : () {
+                                context.read<AuthBloc>().add(
+                                      const AuthClearRegistrationResultEvent(),
+                                    );
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const RegisterPage(),
+                                  ),
+                                );
+                              },
+                        child: const Text('¿Aún no tiene cuenta? Regístrese aquí'),
                       ),
                     ],
                   ),

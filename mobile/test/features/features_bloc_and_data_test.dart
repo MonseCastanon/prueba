@@ -5,8 +5,10 @@ import 'package:ecommerce_mobile/features/auth/data/datasources/auth_local_data_
 import 'package:ecommerce_mobile/features/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:ecommerce_mobile/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:ecommerce_mobile/features/auth/domain/entities/auth_status.dart';
+import 'package:ecommerce_mobile/features/auth/domain/entities/registration_data.dart';
 import 'package:ecommerce_mobile/features/auth/domain/usecases/login_usecase.dart';
 import 'package:ecommerce_mobile/features/auth/domain/usecases/logout_usecase.dart';
+import 'package:ecommerce_mobile/features/auth/domain/usecases/register_client_usecase.dart';
 import 'package:ecommerce_mobile/features/auth/domain/usecases/terminate_other_sessions_usecase.dart';
 import 'package:ecommerce_mobile/features/auth/domain/usecases/verify_otp_usecase.dart';
 import 'package:ecommerce_mobile/features/auth/presentation/bloc/auth_bloc.dart';
@@ -240,6 +242,81 @@ void main() {
           (AuthState s) => s.errorMessage,
           'expired reason',
           'Sesión revocada remotamente',
+        ),
+      ],
+    );
+
+    blocTest<AuthBloc, AuthState>(
+      'registra un nuevo cliente mediante POST /clientes y limpia el estado de registro',
+      build: () {
+        final Dio dio = createFakeDio((RequestOptions options) {
+          if (options.path == '/clientes') {
+            return ResponseBody.fromString(
+              '{"status":201,"mensaje":"Cliente registrado exitosamente","datos":{"id":77,"nombre":"Juan","apellidoPaterno":"Perez","correo":"juan@dominio.com","cuentas":[{"id":1,"numeroCuenta":"9080112233445566","saldo":100.0,"estatus":"ACTIVA","activa":true}]}}',
+              201,
+              headers: <String, List<String>>{
+                Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+              },
+            );
+          }
+          return ResponseBody.fromString('{}', 200);
+        });
+
+        final AuthRepositoryImpl repo = AuthRepositoryImpl(
+          remoteDataSource: AuthRemoteDataSourceImpl(dio),
+          localDataSource: localDataSource,
+        );
+
+        return AuthBloc(
+          loginUseCase: LoginUseCase(repo),
+          verifyOtpUseCase: VerifyOtpUseCase(repo),
+          terminateOtherSessionsUseCase: TerminateOtherSessionsUseCase(repo),
+          logoutUseCase: LogoutUseCase(repo),
+          registerClientUseCase: RegisterClientUseCase(repo),
+        );
+      },
+      act: (AuthBloc bloc) async {
+        bloc.add(
+          const AuthRegisterClientRequestedEvent(
+            input: RegistrationInput(
+              nombre: 'Juan',
+              apellidoPaterno: 'Perez',
+              apellidoMaterno: 'Lopez',
+              fechaNacimiento: '1995-08-15',
+              curp: 'PELJ950815HDFRPR01',
+              rfc: 'PELJ950815XXX',
+              sexo: 'M',
+              estadoCivil: 'SOLTERO',
+              correo: 'juan@dominio.com',
+              telefonoMovil: '5512345678',
+              ocupacion: 'Ingeniero',
+              empresa: 'Tech SA',
+              ingresoMensual: 35000.0,
+              calle: 'Av Insurgentes',
+              numeroExterior: '100',
+              colonia: 'Centro',
+              municipio: 'Benito Juarez',
+              estado: 'Ciudad de Mexico',
+              codigoPostal: '03940',
+              password: 'Password123!',
+              pin: '1234',
+            ),
+          ),
+        );
+        await bloc.stream.firstWhere((AuthState s) => !s.loading);
+        bloc.add(const AuthClearRegistrationResultEvent());
+      },
+      expect: () => <Matcher>[
+        isA<AuthState>().having((AuthState s) => s.loading, 'loading', true),
+        isA<AuthState>().having(
+          (AuthState s) => s.registeredClient?.numeroCuenta,
+          'numeroCuenta',
+          '9080112233445566',
+        ),
+        isA<AuthState>().having(
+          (AuthState s) => s.registeredClient,
+          'cleared',
+          isNull,
         ),
       ],
     );

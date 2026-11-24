@@ -6,11 +6,12 @@ export interface UseCatalogReturn {
   readonly products: CatalogProduct[]
   readonly filteredProducts: CatalogProduct[]
   readonly categories: string[]
-  readonly selectedCategory: string
+  readonly selectedCategories: string[]
   readonly searchQuery: string
   readonly loading: boolean
   readonly error: string | null
-  readonly setSelectedCategory: (category: string) => void
+  readonly toggleCategory: (category: string) => void
+  readonly clearCategories: () => void
   readonly setSearchQuery: (query: string) => void
   readonly refresh: () => Promise<void>
   readonly findById: (idProducto: number) => CatalogProduct | undefined
@@ -18,7 +19,7 @@ export interface UseCatalogReturn {
 
 export function useCatalog(): UseCatalogReturn {
   const [products, setProducts] = useState<CatalogProduct[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<string>('TODAS')
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
@@ -48,21 +49,38 @@ export function useCatalog(): UseCatalogReturn {
         unique.add(item.servicio.trim())
       }
     }
-    return ['TODAS', ...Array.from(unique)]
+    return Array.from(unique)
   }, [products])
+
+  const toggleCategory = useCallback((category: string) => {
+    if (category === 'TODAS') {
+      setSelectedCategories([])
+      return
+    }
+    setSelectedCategories((prev) =>
+      prev.includes(category)
+        ? prev.filter((item) => item !== category)
+        : [...prev, category],
+    )
+  }, [])
+
+  const clearCategories = useCallback(() => {
+    setSelectedCategories([])
+  }, [])
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
     return products.filter((item) => {
       const matchesCategory =
-        selectedCategory === 'TODAS' || item.servicio === selectedCategory
+        selectedCategories.length === 0 ||
+        selectedCategories.includes(item.servicio)
       const matchesQuery =
         normalizedQuery === '' ||
         item.producto.toLowerCase().includes(normalizedQuery) ||
         item.servicio.toLowerCase().includes(normalizedQuery)
       return matchesCategory && matchesQuery
     })
-  }, [products, selectedCategory, searchQuery])
+  }, [products, selectedCategories, searchQuery])
 
   const refresh = useCallback(async () => {
     await loadCatalog(true)
@@ -77,11 +95,12 @@ export function useCatalog(): UseCatalogReturn {
     products,
     filteredProducts,
     categories,
-    selectedCategory,
+    selectedCategories,
     searchQuery,
     loading,
     error,
-    setSelectedCategory,
+    toggleCategory,
+    clearCategories,
     setSearchQuery,
     refresh,
     findById,

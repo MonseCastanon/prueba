@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../domain/entities/registration_data.dart';
 
 abstract class AuthEvent extends Equatable {
   const AuthEvent();
@@ -56,4 +57,17 @@ class AuthSessionExpiredEvent extends AuthEvent {
 
   @override
   List<Object?> get props => <Object?>[reason];
+}
+
+class AuthRegisterClientRequestedEvent extends AuthEvent {
+  const AuthRegisterClientRequestedEvent({required this.input});
+
+  final RegistrationInput input;
+
+  @override
+  List<Object?> get props => <Object?>[input];
+}
+
+class AuthClearRegistrationResultEvent extends AuthEvent {
+  const AuthClearRegistrationResultEvent();
 }

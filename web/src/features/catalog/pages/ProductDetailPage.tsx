@@ -25,7 +25,9 @@ export function ProductDetailPage() {
   if (!product) {
     return (
       <div className="detail-page">
-        <ErrorAlert message={error ?? 'El producto solicitado no se encuentra en el catálogo.'} />
+        <ErrorAlert
+          message={error ?? 'El producto solicitado no se encuentra en el catálogo.'}
+        />
         <Link to="/catalogo" className="btn-secondary">
           Volver al catálogo
         </Link>
@@ -34,51 +36,152 @@ export function ProductDetailPage() {
   }
 
   const numericPrice = Number.parseFloat(product.precio)
-  const priceLabel = Number.isNaN(numericPrice) || numericPrice <= 0
+  const isVariablePrice = Number.isNaN(numericPrice) || numericPrice <= 0
+  const priceLabel = isVariablePrice
     ? 'Monto abierto (definido en checkout)'
     : formatCurrency(numericPrice)
 
+  const visualThemeClass =
+    product.idServicio % 2 === 0 ? 'ml-visual-dark' : 'ml-visual-blue'
+  const isAvailable = product.activo !== false
+
   return (
     <div className="detail-page">
-      <div className="detail-card">
-        <img
-          src="/favicon.svg"
-          alt={`Imagen detallada de ${product.producto}`}
-          className="detail-image"
-          width={96}
-          height={96}
-        />
-        <div className="detail-info">
-          <span className="product-category">{product.servicio}</span>
-          <h1>{product.producto}</h1>
-          <p className="detail-price">
-            <strong>Precio:</strong> {priceLabel}
-          </p>
-          <p>
-            <strong>ID Producto:</strong> {product.idProducto} | <strong>ID Servicio:</strong>{' '}
-            {product.idServicio}
-          </p>
-          <p>
-            <strong>Referencia solicitada:</strong> {product.tipoReferencia ?? 'Teléfono o contrato'}
-          </p>
-          {product.legend && <p className="detail-legend">{product.legend}</p>}
-          <p>
-            <strong>Disponibilidad:</strong>{' '}
-            {product.activo === false ? 'No disponible' : 'Disponible para compra inmediata'}
-          </p>
-          <div className="detail-actions">
+      <nav className="pdp-breadcrumb" aria-label="Ruta de navegación">
+        <Link to="/catalogo" className="pdp-breadcrumb-link">
+          Catálogo
+        </Link>
+        <span className="pdp-breadcrumb-sep">/</span>
+        <span className="pdp-breadcrumb-cat">{product.servicio}</span>
+        <span className="pdp-breadcrumb-sep">/</span>
+        <span className="pdp-breadcrumb-current">{product.producto}</span>
+      </nav>
+
+      <div className="pdp-layout">
+        <div className="detail-card pdp-main-card">
+          <div className={`pdp-hero-banner ${visualThemeClass}`}>
+            <div className="pdp-hero-text">
+              <span className="product-category pdp-eyebrow">{product.servicio}</span>
+              <h1>{product.producto}</h1>
+              <span className="pdp-instant-pill">
+                <span className="material-symbols-outlined pdp-inline-icon" aria-hidden="true">
+                  bolt
+                </span>
+                Acreditación en línea vía Gesto Pago
+              </span>
+            </div>
+            <div className="pdp-hero-artwork">
+              <img
+                src="/favicon.svg"
+                alt={`Imagen detallada de ${product.producto}`}
+                className="detail-image pdp-hero-image"
+                width={104}
+                height={104}
+              />
+            </div>
+          </div>
+
+          <div className="detail-info pdp-body">
+            <h2 className="pdp-section-title">Especificaciones del Servicio</h2>
+
+            <div className="pdp-specs-grid">
+              <div className="pdp-spec-item">
+                <span className="pdp-spec-label">Referencia solicitada</span>
+                <strong className="pdp-spec-value">
+                  {product.tipoReferencia ?? 'Teléfono o número de contrato'}
+                </strong>
+              </div>
+
+              <div className="pdp-spec-item">
+                <span className="pdp-spec-label">Identificadores de Switch</span>
+                <strong className="pdp-spec-value">
+                  ID Producto: {product.idProducto} • ID Servicio: {product.idServicio}
+                </strong>
+              </div>
+
+              <div className="pdp-spec-item">
+                <span className="pdp-spec-label">Modalidad de importe</span>
+                <strong className="pdp-spec-value">
+                  {isVariablePrice ? 'Importe personalizable' : 'Importe fijo oficial'}
+                </strong>
+              </div>
+
+              <div className="pdp-spec-item">
+                <span className="pdp-spec-label">Disponibilidad</span>
+                <strong className="pdp-spec-value">
+                  {isAvailable ? 'Disponible para compra inmediata' : 'No disponible'}
+                </strong>
+              </div>
+            </div>
+
+            {product.legend && (
+              <div className="pdp-legend-box">
+                <span className="pdp-legend-title">Información importante del proveedor</span>
+                <p className="detail-legend">{product.legend}</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <aside className="pdp-purchase-sidebar" aria-label="Acciones de compra">
+          <div className="pdp-status-row">
+            <span
+              className={
+                isAvailable ? 'pdp-status-dot available' : 'pdp-status-dot unavailable'
+              }
+            />
+            <span className="pdp-status-text">
+              {isAvailable ? 'Servicio activo en el switch' : 'Temporalmente inactivo'}
+            </span>
+          </div>
+
+          <div className="pdp-price-block">
+            <span className="pdp-price-caption">Precio del servicio</span>
+            <p className="detail-price pdp-price-amount">{priceLabel}</p>
+            <span className="pdp-fee-tag">Sin comisión adicional por operación ($0.00 MXN)</span>
+          </div>
+
+          <ul className="pdp-trust-list">
+            <li>
+              <span className="material-symbols-outlined pdp-trust-icon" aria-hidden="true">
+                lock
+              </span>
+              <span>
+                <strong>Compra Protegida:</strong> Autorización mediante PIN transaccional.
+              </span>
+            </li>
+            <li>
+              <span className="material-symbols-outlined pdp-trust-icon" aria-hidden="true">
+                verified_user
+              </span>
+              <span>
+                <strong>Garantía Anti-Doble Cargo:</strong> Clave de idempotencia única por
+                operación.
+              </span>
+            </li>
+            <li>
+              <span className="material-symbols-outlined pdp-trust-icon" aria-hidden="true">
+                receipt_long
+              </span>
+              <span>
+                <strong>Comprobante Oficial:</strong> Folio de autorización instantáneo.
+              </span>
+            </li>
+          </ul>
+
+          <div className="detail-actions pdp-sidebar-actions">
             <Link
               to={`/checkout/${product.idProducto}`}
               state={{ product }}
-              className="btn-primary"
+              className="btn-primary pdp-btn-full"
             >
               Continuar a la compra
             </Link>
-            <Link to="/catalogo" className="btn-secondary">
+            <Link to="/catalogo" className="btn-secondary pdp-btn-full">
               Volver al catálogo
             </Link>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   )

@@ -25,7 +25,7 @@ export function OtpModal({
 }: OtpModalProps) {
   const [codigo, setCodigo] = useState('')
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds)
-  const [resendCooldown, setResendCooldown] = useState(0)
+  const [resendCooldown, setResendCooldown] = useState(resendCooldownSeconds)
   const [localError, setLocalError] = useState<string | null>(null)
   const [resendSuccess, setResendSuccess] = useState<string | null>(null)
 
@@ -35,10 +35,10 @@ export function OtpModal({
     }
     setCodigo('')
     setSecondsLeft(initialSeconds)
-    setResendCooldown(0)
+    setResendCooldown(resendCooldownSeconds)
     setLocalError(null)
     setResendSuccess(null)
-  }, [open, initialSeconds])
+  }, [open, initialSeconds, resendCooldownSeconds])
 
   useEffect(() => {
     if (!open || secondsLeft <= 0) {
@@ -154,7 +154,7 @@ export function OtpModal({
               type="button"
               onClick={onCancel}
               disabled={loading}
-              className="btn-link"
+              className="btn-cancel"
             >
               Cancelar
             </button>

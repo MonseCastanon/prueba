@@ -9,6 +9,19 @@ public record AuthTokenResponse(
         String correo,
         String rol,
         Long clienteId,
-        Plataforma plataforma
+        Plataforma plataforma,
+        String nombre,
+        String apellidoPaterno
 ) {
+    public AuthTokenResponse(
+            String token,
+            String tokenType,
+            long expiresIn,
+            String correo,
+            String rol,
+            Long clienteId,
+            Plataforma plataforma
+    ) {
+        this(token, tokenType, expiresIn, correo, rol, clienteId, plataforma, null, null);
+    }
 }

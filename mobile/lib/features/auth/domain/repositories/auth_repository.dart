@@ -1,4 +1,5 @@
 import '../entities/auth_status.dart';
+import '../entities/registration_data.dart';
 import '../entities/user_session.dart';
 
 abstract class AuthRepository {
@@ -22,4 +23,6 @@ abstract class AuthRepository {
   Future<UserSession?> getRestoredSession();
 
   Future<void> logout();
+
+  Future<RegisteredClientResult> registerClient(RegistrationInput input);
 }

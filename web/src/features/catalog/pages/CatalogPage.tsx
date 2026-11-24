@@ -8,11 +8,12 @@ export function CatalogPage() {
   const {
     filteredProducts,
     categories,
-    selectedCategory,
+    selectedCategories,
     searchQuery,
     loading,
     error,
-    setSelectedCategory,
+    toggleCategory,
+    clearCategories,
     setSearchQuery,
     refresh,
   } = useCatalog()
@@ -37,9 +38,10 @@ export function CatalogPage() {
 
       <FilterCategory
         categories={categories}
-        selectedCategory={selectedCategory}
+        selectedCategories={selectedCategories}
         searchQuery={searchQuery}
-        onSelectCategory={setSelectedCategory}
+        onToggleCategory={toggleCategory}
+        onClearCategories={clearCategories}
         onSearchChange={setSearchQuery}
       />
 

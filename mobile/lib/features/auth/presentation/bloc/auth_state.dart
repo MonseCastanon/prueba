@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/auth_status.dart';
+import '../../domain/entities/registration_data.dart';
 import '../../domain/entities/user_session.dart';
 
 class AuthState extends Equatable {
@@ -15,6 +16,7 @@ class AuthState extends Equatable {
     this.conflictMessage,
     this.errorMessage,
     this.infoMessage,
+    this.registeredClient,
   });
 
   final AuthStatusKind status;
@@ -28,6 +30,7 @@ class AuthState extends Equatable {
   final String? conflictMessage;
   final String? errorMessage;
   final String? infoMessage;
+  final RegisteredClientResult? registeredClient;
 
   AuthState copyWith({
     AuthStatusKind? status,
@@ -41,10 +44,12 @@ class AuthState extends Equatable {
     String? conflictMessage,
     String? errorMessage,
     String? infoMessage,
+    RegisteredClientResult? registeredClient,
     bool clearError = false,
     bool clearInfo = false,
     bool clearSession = false,
     bool clearConflict = false,
+    bool clearRegistration = false,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -60,6 +65,9 @@ class AuthState extends Equatable {
           clearConflict ? null : (conflictMessage ?? this.conflictMessage),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       infoMessage: clearInfo ? null : (infoMessage ?? this.infoMessage),
+      registeredClient: clearRegistration
+          ? null
+          : (registeredClient ?? this.registeredClient),
     );
   }
 
@@ -76,5 +84,6 @@ class AuthState extends Equatable {
         conflictMessage,
         errorMessage,
         infoMessage,
+        registeredClient,
       ];
 }
