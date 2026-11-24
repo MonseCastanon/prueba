@@ -4,6 +4,7 @@ export type ErrorKind =
   | 'TIMEOUT_OR_NETWORK'
   | 'SESSION_REVOKED'
   | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
   | 'SESSION_CONFLICT'
   | 'RATE_LIMIT'
   | 'UNPROCESSABLE'
@@ -72,6 +73,14 @@ export function classifyError(error: unknown): ClassifiedError {
       status: 401,
       message,
       code: detailCode,
+    }
+  }
+
+  if (status === 403) {
+    return {
+      kind: 'FORBIDDEN',
+      status: 403,
+      message: 'No posee los privilegios requeridos para esta operación.',
     }
   }
 

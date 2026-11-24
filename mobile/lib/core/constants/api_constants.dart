@@ -1,0 +1,22 @@
+class ApiConstants {
+  ApiConstants._();
+
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8080',
+  );
+
+  static const Duration connectTimeout = Duration(seconds: 15);
+  static const Duration receiveTimeout = Duration(seconds: 30);
+
+  static const String loginEndpoint = '/auth/login';
+  static const String forceCloseEndpoint = '/auth/forzar-cierre-sesion';
+  static const String verifyOtpEndpoint = '/auth/2fa/validar';
+  static const String resendOtpEndpoint = '/auth/2fa/reenviar';
+  static const String logoutEndpoint = '/auth/logout';
+
+  static const String catalogEndpoint = '/api/v1/productos/catalogo';
+  static const String purchaseEndpoint = '/pagos-servicios';
+  static const String verifyPurchaseEndpoint = '/pagos-servicios/consulta';
+  static const String historyEndpoint = '/api/v1/historial/compras';
+}

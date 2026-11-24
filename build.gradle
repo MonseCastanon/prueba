@@ -128,6 +128,39 @@ jacocoTestReport {
     }
 }
 
+// Mismas exclusiones que el análisis SonarQube (POJOs, entidades y configuración pura)
+def exclusionesCobertura = [
+        '**/App.class', '**/model/**', '**/entity/**', '**/enums/**', '**/config/**',
+        '**/controller/**', '**/service/configuracion/**', '**/util/AesPayloadCipher.class'
+]
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: exclusionesCobertura)
+    }))
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+/**
+ * Auditoría en un solo paso: pruebas + reporte JaCoCo + umbral de cobertura >= 80 %.
+ * Uso: ./gradlew auditoria   (añadir "sonar" para publicar en SonarQube)
+ */
+tasks.register('auditoria') {
+    group = 'verification'
+    description = 'Ejecuta pruebas, genera jacocoTestReport.xml y valida cobertura >= 80%'
+    dependsOn 'test', 'jacocoTestReport', 'jacocoTestCoverageVerification'
+}
+jacocoTestCoverageVerification.mustRunAfter jacocoTestReport
+
 //ejecutar applicación dentro de contenedor
 //sh gradlew clean build dockerImage dockerUp
 /**

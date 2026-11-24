@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
+import 'app.dart';
+import 'core/di/injection_container.dart';
+import 'features/auth/presentation/bloc/auth_bloc.dart';
+import 'features/auth/presentation/bloc/auth_event.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initDependencies();
+  sl<AuthBloc>().add(const AuthCheckRequestedEvent());
   runApp(const EcommerceApp());
-}
-
-class EcommerceApp extends StatelessWidget {
-  const EcommerceApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      title: 'Ecommerce',
-      home: Scaffold(body: Center(child: Text('Ecommerce'))),
-    );
-  }
 }
