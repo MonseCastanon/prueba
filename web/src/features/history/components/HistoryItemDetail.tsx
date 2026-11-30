@@ -40,6 +40,10 @@ export function HistoryItemDetail({ item, onClose }: HistoryItemDetailProps) {
             <dd>{formatCurrency(item.monto)}</dd>
           </div>
           <div>
+            <dt>Estatus del ticket:</dt>
+            <dd>{item.estado ?? 'EXITOSA'}</dd>
+          </div>
+          <div>
             <dt>Folio / Autorización:</dt>
             <dd>{item.autorizacionProveedor ?? '—'}</dd>
           </div>

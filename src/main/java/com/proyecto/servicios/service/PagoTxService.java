@@ -141,6 +141,31 @@ public class PagoTxService {
                 return; // Idempotente
             }
             if (tx.getEstado().puedePasarA(EstadoTransaccion.EXITOSA)) {
+                // Si la transacción venía de INCIERTA y ya se había restituido el saldo temporalmente,
+                // aplicar el cargo definitivo al confirmarse EXITOSA en conciliación.
+                if (tx.getEstado() == EstadoTransaccion.INCIERTA
+                        && tx.getCuenta() != null
+                        && tx.getMonto() != null
+                        && movimientoRepository.existsByTransaccionIdAndTipo(txId, TipoMovimiento.REVERSO)) {
+                    cuentaRepository.findByNumeroCuentaForUpdate(tx.getCuenta().getNumeroCuenta()).ifPresent(cuenta -> {
+                        BigDecimal saldoAnterior = cuenta.getSaldo();
+                        BigDecimal saldoPosterior = saldoAnterior.subtract(tx.getMonto());
+                        cuenta.setSaldo(saldoPosterior);
+                        cuentaRepository.save(cuenta);
+
+                        Movimiento movDebitoConfirmado = Movimiento.builder()
+                                .cuenta(cuenta)
+                                .transaccion(tx)
+                                .tipo(TipoMovimiento.DEBITO)
+                                .monto(tx.getMonto())
+                                .saldoAnterior(saldoAnterior)
+                                .saldoPosterior(saldoPosterior)
+                                .fecha(OffsetDateTime.now())
+                                .build();
+                        movimientoRepository.save(movDebitoConfirmado);
+                    });
+                }
+
                 tx.setEstado(EstadoTransaccion.EXITOSA);
                 tx.setAutorizacionProveedor(numAutorizacion);
                 tx.setIdTicketProveedor(idTx);
@@ -209,11 +234,36 @@ public class PagoTxService {
                 return;
             }
             if (tx.getEstado().puedePasarA(EstadoTransaccion.INCIERTA)) {
+                // Regla de negocio: si una operación es incierta o no se realiza, no se debe descontar dinero.
+                if (tx.getCuenta() != null
+                        && tx.getMonto() != null
+                        && !movimientoRepository.existsByTransaccionIdAndTipo(txId, TipoMovimiento.REVERSO)) {
+                    cuentaRepository.findByNumeroCuentaForUpdate(tx.getCuenta().getNumeroCuenta()).ifPresent(cuenta -> {
+                        BigDecimal saldoAnterior = cuenta.getSaldo();
+                        BigDecimal saldoPosterior = saldoAnterior.add(tx.getMonto());
+                        cuenta.setSaldo(saldoPosterior);
+                        cuentaRepository.save(cuenta);
+
+                        Movimiento movReverso = Movimiento.builder()
+                                .cuenta(cuenta)
+                                .transaccion(tx)
+                                .tipo(TipoMovimiento.REVERSO)
+                                .monto(tx.getMonto())
+                                .saldoAnterior(saldoAnterior)
+                                .saldoPosterior(saldoPosterior)
+                                .fecha(OffsetDateTime.now())
+                                .build();
+                        movimientoRepository.save(movReverso);
+                        log.info("Saldo restituido automáticamente por operación INCIERTA: txId={}, monto={}, saldoActual={}",
+                                txId, tx.getMonto(), saldoPosterior);
+                    });
+                }
+
                 tx.setEstado(EstadoTransaccion.INCIERTA);
                 tx.setCodigoProveedor(codigo);
                 tx.setProximoIntentoEn(OffsetDateTime.now().plusSeconds(65));
                 transaccionRepository.save(tx);
-                log.info("Transacción {} marcada como INCIERTA (los fondos continúan retenidos para conciliación)", txId);
+                log.info("Transacción {} marcada como INCIERTA (sin cargo al saldo del cliente)", txId);
             }
         });
     }

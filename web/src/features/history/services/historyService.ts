@@ -9,6 +9,7 @@ export interface HistorialCompraItem {
   readonly autorizacionProveedor: string | null
   readonly idProducto: number
   readonly descripcionProducto: string
+  readonly estado?: string
 }
 
 export interface HistorialPaginaResponse {

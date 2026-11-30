@@ -124,9 +124,14 @@ export function OtpModal({
               inputMode="numeric"
               maxLength={6}
               value={codigo}
-              onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => {
+                setCodigo(e.target.value.replace(/\D/g, ''))
+                if (localError) setLocalError(null)
+              }}
               placeholder="123456"
               disabled={loading || secondsLeft === 0}
+              aria-invalid={Boolean(localError || error)}
+              className={localError || error ? 'input-error' : undefined}
               required
             />
           </div>

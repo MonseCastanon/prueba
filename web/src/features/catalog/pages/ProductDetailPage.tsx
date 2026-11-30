@@ -1,6 +1,5 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner'
 import { formatCurrency } from '../../../shared/utils/formatters'
 import { useCatalog } from '../hooks/useCatalog'
 import type { CatalogProduct } from '../services/catalogService'
@@ -19,7 +18,38 @@ export function ProductDetailPage() {
   const product = state?.product ?? findById(numericId)
 
   if (loading && !product) {
-    return <LoadingSpinner label="Cargando detalle del producto..." />
+    return (
+      <div className="detail-page" aria-busy="true" data-testid="pdp-skeleton">
+        <div className="pdp-layout">
+          <div className="detail-card pdp-main-card">
+            <div className="pdp-hero-banner" style={{ backgroundColor: '#e2e8f0' }}>
+              <div className="pdp-hero-text">
+                <span className="skeleton-block" style={{ width: '35%', height: '0.9rem' }} />
+                <span
+                  className="skeleton-block"
+                  style={{ width: '75%', height: '1.8rem', marginTop: '0.6rem' }}
+                />
+              </div>
+            </div>
+            <div className="pdp-body">
+              <div className="pdp-specs-grid">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="pdp-spec-item">
+                    <span className="skeleton-block" style={{ width: '50%', height: '0.75rem' }} />
+                    <span className="skeleton-block" style={{ width: '80%', height: '1rem' }} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <aside className="pdp-purchase-sidebar">
+            <span className="skeleton-block" style={{ width: '60%', height: '1rem' }} />
+            <span className="skeleton-block" style={{ width: '80%', height: '2rem' }} />
+            <span className="skeleton-block" style={{ width: '100%', height: '2.75rem' }} />
+          </aside>
+        </div>
+      </div>
+    )
   }
 
   if (!product) {

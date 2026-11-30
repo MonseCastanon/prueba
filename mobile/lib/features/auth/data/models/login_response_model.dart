@@ -26,6 +26,8 @@ class LoginResponseModel extends UserSession {
     required super.rol,
     required super.plataforma,
     super.clienteId,
+    super.nombre,
+    super.apellidoPaterno,
   });
 
   factory LoginResponseModel.fromJson(Map<String, Object?> json) {
@@ -36,6 +38,8 @@ class LoginResponseModel extends UserSession {
       rol: (json['rol'] as String?) ?? 'ROLE_CLIENTE',
       plataforma: (json['plataforma'] as String?) ?? 'MOBILE',
       clienteId: clienteRaw is num ? clienteRaw.toInt() : null,
+      nombre: json['nombre'] as String?,
+      apellidoPaterno: json['apellidoPaterno'] as String?,
     );
   }
 
@@ -46,6 +50,8 @@ class LoginResponseModel extends UserSession {
       'rol': rol,
       'plataforma': plataforma,
       'clienteId': clienteId,
+      if (nombre != null) 'nombre': nombre,
+      if (apellidoPaterno != null) 'apellidoPaterno': apellidoPaterno,
     };
   }
 }

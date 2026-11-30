@@ -1,7 +1,9 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proyecto.servicios.client.CodigosPostalesClient;
 import com.proyecto.servicios.client.MexicoGeografiaClient;
 import com.proyecto.servicios.entity.sf.CodigoPostalCatalogo;
 import com.proyecto.servicios.entity.sf.EstadoCatalogo;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,6 +44,9 @@ public class CatalogoServiceImpl implements CatalogoService {
     @Lazy
     @Autowired
     private CatalogoService self;
+
+    @Autowired(required = false)
+    private CodigosPostalesClient codigosPostalesClient;
 
     public CatalogoServiceImpl(PaisRepository paisRepository,
             EstadoRepository estadoRepository,
@@ -193,9 +199,55 @@ public class CatalogoServiceImpl implements CatalogoService {
         }
         List<CodigoPostalCatalogo> list = codigoPostalRepository.findByCodigoPostalAndActivoTrue(codigoPostal.trim());
         if (list.isEmpty()) {
+            list = consultarCodigoPostalExterno(codigoPostal.trim());
+        }
+        if (list.isEmpty()) {
             throw new ResourceNotFoundException("No se encontró información para el código postal: " + codigoPostal);
         }
         return list;
+    }
+
+    private List<CodigoPostalCatalogo> consultarCodigoPostalExterno(String codigoPostal) {
+        if (codigosPostalesClient == null) {
+            return List.of();
+        }
+        try {
+            String raw = codigosPostalesClient.consultarCodigoPostalRaw(codigoPostal);
+            if (raw == null || raw.isBlank()) {
+                return List.of();
+            }
+            JsonNode root = objectMapper.readTree(raw);
+            String estado = root.path("estado").asText("").trim();
+            String municipio = root.path("municipio").asText("").trim();
+            if (estado.isEmpty() || municipio.isEmpty()) {
+                return List.of();
+            }
+            EstadoCatalogo estadoCat = EstadoCatalogo.builder().nombre(estado).build();
+            List<CodigoPostalCatalogo> resultado = new ArrayList<>();
+            JsonNode colonias = root.path("colonias");
+            if (colonias.isArray()) {
+                for (JsonNode c : colonias) {
+                    resultado.add(construirCp(estadoCat, codigoPostal, municipio, c.asText("").trim()));
+                }
+            }
+            if (resultado.isEmpty()) {
+                resultado.add(construirCp(estadoCat, codigoPostal, municipio, ""));
+            }
+            return resultado;
+        } catch (Exception e) {
+            log.warn("No fue posible consultar la API externa de códigos postales para {}: {}", codigoPostal, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private CodigoPostalCatalogo construirCp(EstadoCatalogo estado, String cp, String municipio, String colonia) {
+        return CodigoPostalCatalogo.builder()
+                .estado(estado)
+                .codigoPostal(cp)
+                .municipioAlcaldia(municipio)
+                .colonia(colonia)
+                .activo(true)
+                .build();
     }
 
     private String normalizar(String texto) {

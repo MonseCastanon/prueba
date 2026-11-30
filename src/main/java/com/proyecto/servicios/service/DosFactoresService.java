@@ -22,4 +22,14 @@ public interface DosFactoresService {
      * @throws com.proyecto.servicios.exception.OtpInvalidoException si es inválido, expirado o agotó sus intentos
      */
     void validar(Long usuarioId, String codigo);
+
+    /**
+     * Genera y envía un código OTP de 6 dígitos para verificar que un correo electrónico exista durante el registro.
+     */
+    void enviarCodigoVerificacionCorreo(String correo);
+
+    /**
+     * Valida el código OTP de 6 dígitos enviado al correo electrónico durante el registro.
+     */
+    void validarCodigoVerificacionCorreo(String correo, String codigo);
 }

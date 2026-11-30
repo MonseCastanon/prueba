@@ -6,12 +6,17 @@ class FilterProductsUseCase {
   List<Product> call({
     required List<Product> products,
     String category = 'TODAS',
+    List<String> selectedCategories = const <String>[],
     String query = '',
   }) {
     final String normalizedQuery = query.trim().toLowerCase();
+    final List<String> activeCategories = selectedCategories.isNotEmpty
+        ? selectedCategories
+        : (category != 'TODAS' ? <String>[category] : const <String>[]);
+
     return products.where((Product p) {
       final bool matchesCategory =
-          category == 'TODAS' || p.servicio == category;
+          activeCategories.isEmpty || activeCategories.contains(p.servicio);
       final bool matchesQuery = normalizedQuery.isEmpty ||
           p.producto.toLowerCase().contains(normalizedQuery) ||
           p.servicio.toLowerCase().contains(normalizedQuery);

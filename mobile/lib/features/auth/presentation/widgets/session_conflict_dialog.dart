@@ -21,18 +21,11 @@ class SessionConflictDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Sesión activa detectada'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(message),
-          const SizedBox(height: 12),
-          Text('Plataforma activa: $plataforma'),
-          if (fecha.isNotEmpty) Text('Fecha de inicio: $fecha'),
-        ],
+      content: Text(
+        'Ya tiene una sesión activa en otro dispositivo ($plataforma). ¿Desea cerrarla para continuar aquí?',
       ),
       actions: <Widget>[
-        TextButton(
+        OutlinedButton(
           onPressed: onCancel,
           child: const Text('Cancelar'),
         ),
@@ -41,9 +34,7 @@ class SessionConflictDialog extends StatelessWidget {
             backgroundColor: AppColors.danger,
           ),
           onPressed: onConfirmForceClose,
-          child: const Text(
-            'Cerrar sesión en otro dispositivo y continuar',
-          ),
+          child: const Text('Cerrar sesión'),
         ),
       ],
     );

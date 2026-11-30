@@ -272,16 +272,23 @@ class PagoTxServiceTest {
     }
 
     @Test
-    @DisplayName("Marcar incierta actualiza estado a INCIERTA con proximo intento")
+    @DisplayName("Marcar incierta restituye el saldo (sin cargo al cliente) y registra movimiento de reverso")
     void testMarcarIncierta() {
         UUID txId = UUID.randomUUID();
-        Transaccion tx = Transaccion.builder().id(txId).estado(EstadoTransaccion.ENVIADA).build();
+        cuentaActiva.setSaldo(new BigDecimal("350.00"));
+        Transaccion tx = Transaccion.builder().id(txId).cuenta(cuentaActiva)
+                .monto(new BigDecimal("150.00")).estado(EstadoTransaccion.ENVIADA).build();
         when(transaccionRepository.findById(txId)).thenReturn(Optional.of(tx));
+        when(movimientoRepository.existsByTransaccionIdAndTipo(txId, TipoMovimiento.REVERSO)).thenReturn(false);
+        when(cuentaRepository.findByNumeroCuentaForUpdate(cuentaActiva.getNumeroCuenta()))
+                .thenReturn(Optional.of(cuentaActiva));
 
         pagoTxService.marcarIncierta(txId, "02", "Timeout");
 
         assertEquals(EstadoTransaccion.INCIERTA, tx.getEstado());
         assertNotNull(tx.getProximoIntentoEn());
+        assertEquals(new BigDecimal("500.00"), cuentaActiva.getSaldo());
+        verify(movimientoRepository).save(any(Movimiento.class));
         verify(transaccionRepository).save(tx);
     }
 

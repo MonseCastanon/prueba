@@ -187,8 +187,12 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
       expect(await screen.findByText('Vista Privada Catálogo')).toBeInTheDocument()
       expect(screen.getByText('Ana García')).toBeInTheDocument()
 
-      // Cerrar sesión desde el Header
-      fireEvent.click(screen.getByRole('button', { name: /Cerrar Sesión/i }))
+      // Cerrar sesión desde el Header (abre modal de confirmación)
+      fireEvent.click(screen.getByRole('button', { name: /^Cerrar Sesión$/i }))
+      expect(
+        await screen.findByRole('heading', { name: /¿Cerrar sesión\?/i }),
+      ).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Sí, cerrar sesión/i }))
       await waitFor(() => {
         expect(
           screen.getByRole('heading', { name: /Acceso al Comercio Digital/i }),
@@ -234,11 +238,11 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
     expect(
       await screen.findByRole('heading', { name: /Sesión activa detectada/i }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Aplicación Móvil/i)).toBeInTheDocument()
+    expect(screen.getByText(/MOBILE/i)).toBeInTheDocument()
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /Cerrar sesión en el otro dispositivo y continuar aquí/i,
+        name: /^Cerrar sesión$/i,
       }),
     )
 
@@ -248,6 +252,8 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
   })
 
   it('permite navegar a /registro, valida campos de onboarding y registra un cliente nuevo exitosamente', async () => {
+    vi.spyOn(authService, 'sendRegistrationEmailCode').mockResolvedValueOnce()
+    vi.spyOn(authService, 'verifyRegistrationEmailCode').mockResolvedValueOnce()
     vi.spyOn(authService, 'registerClient').mockResolvedValueOnce({
       timestamp: '2026-01-01T10:00:00Z',
       status: 201,
@@ -312,6 +318,19 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
     fireEvent.change(screen.getByLabelText(/Correo electrónico \*/i), {
       target: { value: 'juan.perez@dominio.com' },
     })
+    fireEvent.click(screen.getByRole('button', { name: /Enviar código/i }))
+    expect(
+      await screen.findByLabelText(/Código de verificación de correo \(6 dígitos\) \*/i),
+    ).toBeInTheDocument()
+    fireEvent.change(
+      screen.getByLabelText(/Código de verificación de correo \(6 dígitos\) \*/i),
+      { target: { value: '654321' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Verificar correo/i }))
+    expect(
+      await screen.findByText(/Correo verificado correctamente/i),
+    ).toBeInTheDocument()
+
     fireEvent.change(screen.getByLabelText(/Teléfono móvil \(10 dígitos\) \*/i), {
       target: { value: '5512345678' },
     })

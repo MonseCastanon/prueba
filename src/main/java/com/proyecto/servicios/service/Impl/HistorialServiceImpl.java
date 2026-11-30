@@ -2,7 +2,6 @@ package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.entity.mongo.CatProductoDocument;
 import com.proyecto.servicios.entity.sf.Transaccion;
-import com.proyecto.servicios.enums.EstadoTransaccion;
 import com.proyecto.servicios.model.response.HistorialCompraResponse;
 import com.proyecto.servicios.model.response.HistorialPaginaResponse;
 import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
@@ -40,8 +39,8 @@ public class HistorialServiceImpl implements HistorialService {
         }
 
         Page<Transaccion> resultado = transaccionRepository
-                .findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                        usuarioId, EstadoTransaccion.EXITOSA, PageRequest.of(pagina, tamano));
+                .findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                        usuarioId, PageRequest.of(pagina, tamano));
 
         Map<Integer, String> descripciones = new HashMap<>();
         List<HistorialCompraResponse> contenido = resultado.getContent().stream()
@@ -54,14 +53,16 @@ public class HistorialServiceImpl implements HistorialService {
 
     private HistorialCompraResponse aRespuesta(Transaccion tx, Map<Integer, String> descripciones) {
         String descripcion = descripciones.computeIfAbsent(tx.getIdProducto(), this::descripcionDe);
+        String estadoStr = tx.getEstado() != null ? tx.getEstado().name() : "PENDIENTE";
         return new HistorialCompraResponse(
                 tx.getId(),
                 tx.getReferenciaEnmascarada(),
                 tx.getMonto(),
-                tx.getFechaEnvio(),
+                tx.getFechaEnvio() != null ? tx.getFechaEnvio() : tx.getFechaCreacion(),
                 tx.getAutorizacionProveedor(),
                 tx.getIdProducto(),
-                descripcion);
+                descripcion,
+                estadoStr);
     }
 
     private String descripcionDe(Integer idProducto) {

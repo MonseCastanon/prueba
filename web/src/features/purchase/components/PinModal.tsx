@@ -69,10 +69,16 @@ export function PinModal({ open, isBusy, onConfirmPin, onCancel }: PinModalProps
               inputMode="numeric"
               maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => {
+                setPin(e.target.value.replace(/\D/g, ''))
+                if (localError) setLocalError(null)
+              }}
               placeholder="••••"
               autoComplete="off"
-              className="pin-security-input"
+              aria-invalid={Boolean(localError)}
+              className={
+                localError ? 'pin-security-input input-error' : 'pin-security-input'
+              }
               disabled={isBusy}
               required
             />

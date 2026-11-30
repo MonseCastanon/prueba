@@ -6,6 +6,12 @@ class ApiConstants {
     defaultValue: 'http://localhost:8080',
   );
 
+  static const List<String> fallbackBaseUrls = <String>[
+    'http://172.16.12.141:8080',
+    'http://10.0.2.2:8080',
+    'http://192.168.137.1:8080',
+  ];
+
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 30);
 
@@ -15,6 +21,16 @@ class ApiConstants {
   static const String resendOtpEndpoint = '/auth/2fa/reenviar';
   static const String logoutEndpoint = '/auth/logout';
   static const String registerClientEndpoint = '/clientes';
+  static const String consultClientEndpoint = '/clientes/consulta';
+  static const String patchClientEndpoint = '/clientes';
+  static const String catalogEstadosEndpoint = '/catalogos/estados';
+  static const String catalogMunicipiosPorEstadoEndpoint =
+      '/catalogos/estados/municipios';
+  static const String catalogCodigoPostalEndpoint = '/catalogos/codigo-postal';
+  static const String sendRegistrationEmailCodeEndpoint =
+      '/auth/registro/correo/enviar-codigo';
+  static const String verifyRegistrationEmailCodeEndpoint =
+      '/auth/registro/correo/validar-codigo';
 
   static const String catalogEndpoint = '/api/v1/productos/catalogo';
   static const String purchaseEndpoint = '/pagos-servicios';

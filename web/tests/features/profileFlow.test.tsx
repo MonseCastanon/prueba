@@ -183,7 +183,7 @@ describe('Sección Mi Perfil (/perfil) - UI, Navegación y Actualización de Ses
     expect(screen.getByTestId('profile-account-number')).toHaveTextContent('9080512384')
     expect(screen.getByTestId('profile-account-status')).toHaveTextContent('ACTIVA')
     expect(screen.getByTestId('profile-account-balance')).toHaveTextContent('12,450.75')
-    expect(screen.getAllByText('Verificado').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('Verificado').length).toBeGreaterThanOrEqual(2)
   })
 
   it('valida los campos editables y guarda cambios vía PATCH /clientes actualizando la sesión y mostrando confirmación visual', async () => {
@@ -264,12 +264,7 @@ describe('Sección Mi Perfil (/perfil) - UI, Navegación y Actualización de Ses
       'title',
       'Ir a Mi Perfil (ana.actualizada@empresa.com)',
     )
-
-    // Probar botón de "Actualizar datos"
-    fireEvent.click(screen.getByRole('button', { name: /Actualizar datos/i }))
-    await waitFor(() => {
-      expect(profileService.getAuthenticatedProfile).toHaveBeenCalledTimes(2)
-    })
+    expect(screen.queryByRole('button', { name: /Actualizar/i })).not.toBeInTheDocument()
   })
 
   it('valida todos los campos del formulario editable y maneja errores de red en consulta y actualización', async () => {

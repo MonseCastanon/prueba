@@ -100,7 +100,7 @@ public record PagoServicioResponse(
                 .referencia(tx.getReferenciaEnmascarada())
                 .monto(tx.getMonto())
                 .estado(tx.getEstado())
-                .mensaje("La transacción se encuentra en validación con el switch de servicios.")
+                .mensaje("La transacción se encuentra en validación con el switch de servicios. No se realizó ningún cargo a su saldo.")
                 .numAutorizacion(tx.getAutorizacionProveedor())
                 .idTx(tx.getIdTicketProveedor())
                 .fecha(tx.getFechaCreacion())

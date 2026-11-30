@@ -1,5 +1,5 @@
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner'
+import { CatalogSkeleton } from '../components/CatalogSkeleton'
 import { FilterCategory } from '../components/FilterCategory'
 import { ProductGrid } from '../components/ProductGrid'
 import { useCatalog } from '../hooks/useCatalog'
@@ -40,6 +40,7 @@ export function CatalogPage() {
         categories={categories}
         selectedCategories={selectedCategories}
         searchQuery={searchQuery}
+        loading={loading}
         onToggleCategory={toggleCategory}
         onClearCategories={clearCategories}
         onSearchChange={setSearchQuery}
@@ -48,7 +49,7 @@ export function CatalogPage() {
       <ErrorAlert message={error} />
 
       {loading ? (
-        <LoadingSpinner label="Cargando catálogo de productos..." />
+        <CatalogSkeleton />
       ) : (
         <ProductGrid products={filteredProducts} />
       )}

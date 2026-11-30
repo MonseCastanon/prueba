@@ -64,7 +64,8 @@ public class SecurityConfig {
                 // Endpoints Públicos
                 .requestMatchers("/auth/logout").authenticated()
                 .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/forzar-cierre-sesion",
-                        "/auth/2fa/validar", "/auth/2fa/reenviar").permitAll()
+                        "/auth/2fa/validar", "/auth/2fa/reenviar",
+                        "/auth/registro/correo/enviar-codigo", "/auth/registro/correo/validar-codigo").permitAll()
                 .requestMatchers(HttpMethod.POST, "/clientes").permitAll() // Onboarding inicial
                 .requestMatchers("/catalogos/**").permitAll() // Catálogos públicos
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

@@ -37,7 +37,9 @@ public class ClienteServiceImpl implements ClienteService {
     private final PasswordEncoder passwordEncoder;
     private final GeneradorCuentaUtil generadorCuentaUtil;
 
-    @Value("${banco.onboarding.saldo-inicial-default:100.00}")
+    private static final BigDecimal SALDO_INICIAL_MINIMO = new BigDecimal("1500.00");
+
+    @Value("${banco.onboarding.saldo-inicial-default:1500.00}")
     private BigDecimal saldoInicialDefault;
 
     @Value("${banco.onboarding.prefijo-cuenta:9080}")
@@ -120,7 +122,9 @@ public class ClienteServiceImpl implements ClienteService {
         String numeroCuenta = generarNumeroCuentaUnico();
         Cuenta cuenta = Cuenta.builder()
                 .numeroCuenta(numeroCuenta)
-                .saldo(saldoInicialDefault)
+                .saldo(saldoInicialDefault != null && saldoInicialDefault.compareTo(SALDO_INICIAL_MINIMO) > 0
+                        ? saldoInicialDefault
+                        : SALDO_INICIAL_MINIMO)
                 .estatus(EstatusCuenta.ACTIVA)
                 .activa(true)
                 .build();

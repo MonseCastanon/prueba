@@ -59,15 +59,15 @@ class ClienteServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(clienteService, "saldoInicialDefault", new BigDecimal("100.00"));
+        ReflectionTestUtils.setField(clienteService, "saldoInicialDefault", new BigDecimal("1500.00"));
         ReflectionTestUtils.setField(clienteService, "prefijoCuenta", "9080");
         ReflectionTestUtils.setField(clienteService, "edadMinima", 18);
 
         DomicilioRequest dom = DomicilioRequest.builder()
                 .calle("Insurgentes Sur")
                 .numeroExterior("123")
-                .colonia("Juárez")
-                .municipio("Cuauhtémoc")
+                .colonia("JuÃ¡rez")
+                .municipio("CuauhtÃ©moc")
                 .estado("CDMX")
                 .codigoPostal("06600")
                 .pais("MEX")
@@ -75,12 +75,12 @@ class ClienteServiceImplTest {
 
         registroRequest = ClienteRegistroRequest.builder()
                 .nombre("Juan")
-                .apellidoPaterno("Pérez")
-                .apellidoMaterno("López")
+                .apellidoPaterno("PÃ©rez")
+                .apellidoMaterno("LÃ³pez")
                 .fechaNacimiento(LocalDate.of(1995, 5, 20))
-                .curp("pelj950520hdfxxx01") // minúsculas
-                .rfc("pelj950520xx1") // minúsculas
-                .correo("JUAN.PEREZ@EMPRESA.COM") // mayúsculas
+                .curp("pelj950520hdfxxx01") // minÃºsculas
+                .rfc("pelj950520xx1") // minÃºsculas
+                .correo("JUAN.PEREZ@EMPRESA.COM") // mayÃºsculas
                 .password("Password123!")
                 .pin("1234")
                 .domicilio(dom)
@@ -88,7 +88,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Registrar cliente normaliza CURP/RFC a mayúsculas y correo a minúsculas para validación de unicidad")
+    @DisplayName("Registrar cliente normaliza CURP/RFC a mayÃºsculas y correo a minÃºsculas para validaciÃ³n de unicidad")
     void testRegistrarClienteNormalizacionUnicidad() {
         when(clienteRepository.existsByCurp("PELJ950520HDFXXX01")).thenReturn(false);
         when(clienteRepository.existsByRfc("PELJ950520XX1")).thenReturn(false);
@@ -117,7 +117,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Rechaza registro si la CURP ya existe (ignorando mayúsculas/minúsculas)")
+    @DisplayName("Rechaza registro si la CURP ya existe (ignorando mayÃºsculas/minÃºsculas)")
     void testRegistrarClienteCurpDuplicada() {
         when(clienteRepository.existsByCurp("PELJ950520HDFXXX01")).thenReturn(true);
 
@@ -140,7 +140,7 @@ class ClienteServiceImplTest {
         Cliente clienteExistente = Cliente.builder()
                 .id(1L)
                 .nombre("Juan")
-                .apellidoPaterno("Pérez")
+                .apellidoPaterno("PÃ©rez")
                 .correo("antiguo@empresa.com")
                 .activo(true)
                 .cuentas(new ArrayList<>())
@@ -153,7 +153,7 @@ class ClienteServiceImplTest {
         ClienteActualizaRequest actReq = ClienteActualizaRequest.builder()
                 .id(1L)
                 .nombre("Juan")
-                .apellidoPaterno("Pérez")
+                .apellidoPaterno("PÃ©rez")
                 .correo("NUEVO@EMPRESA.COM")
                 .fechaNacimiento(LocalDate.of(1995, 5, 20))
                 .build();
@@ -191,7 +191,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Registrar cliente con Base64 biométrico inválido lanza BusinessRuleException")
+    @DisplayName("Registrar cliente con Base64 biomÃ©trico invÃ¡lido lanza BusinessRuleException")
     void testRegistrarClienteBiometriaInvalida() {
         registroRequest.setFotoRostroBase64("!!!NO_BASE64!!!");
         when(clienteRepository.existsByCurp(anyString())).thenReturn(false);
@@ -202,7 +202,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Actualizar cliente falla si está inactivo")
+    @DisplayName("Actualizar cliente falla si estÃ¡ inactivo")
     void testActualizarClienteInactivo() {
         Cliente inactivo = Cliente.builder().id(1L).activo(false).build();
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(inactivo));
@@ -257,7 +257,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Baja lógica desactiva cliente, usuario y cuentas asociadas")
+    @DisplayName("Baja lÃ³gica desactiva cliente, usuario y cuentas asociadas")
     void testBajaLogicaClienteExitoso() {
         Cuenta cta = Cuenta.builder()
                 .id(5L)
@@ -288,7 +288,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Baja lógica falla si el cliente ya está inactivo")
+    @DisplayName("Baja lÃ³gica falla si el cliente ya estÃ¡ inactivo")
     void testBajaLogicaClienteYaInactivo() {
         Cliente cliente = Cliente.builder().id(1L).activo(false).build();
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
@@ -308,7 +308,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Consultar por número de cuenta exitoso")
+    @DisplayName("Consultar por nÃºmero de cuenta exitoso")
     void testConsultarPorNumeroCuentaExitoso() {
         Cliente cliente = Cliente.builder().id(1L).cuentas(new ArrayList<>()).build();
         when(clienteRepository.findByNumeroCuenta("9080123456")).thenReturn(Optional.of(cliente));
@@ -354,7 +354,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Buscar por filtros delega en especificación de cliente")
+    @DisplayName("Buscar por filtros delega en especificaciÃ³n de cliente")
     void testBuscarPorFiltros() {
         Cliente c = Cliente.builder().id(1L).nombre("Juan").cuentas(new ArrayList<>()).build();
         when(clienteRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Cliente>>any())).thenReturn(List.of(c));
@@ -365,9 +365,9 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Validaciones de parámetros vacíos o no encontrados en consultas")
+    @DisplayName("Validaciones de parÃ¡metros vacÃ­os o no encontrados en consultas")
     void testConsultasParametrosVacios() {
-        // CURP vacía o existente
+        // CURP vacÃ­a o existente
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorCurp(null));
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorCurp("   "));
 
@@ -376,13 +376,13 @@ class ClienteServiceImplTest {
         ClienteResponse respCurp = clienteService.consultarPorCurp("curp123456");
         assertNotNull(respCurp);
 
-        // RFC vacío o no encontrado
+        // RFC vacÃ­o o no encontrado
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorRfc(null));
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorRfc("   "));
         when(clienteRepository.findByRfc("NO_EXISTE")).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorRfc("NO_EXISTE"));
 
-        // Cuenta vacía o no encontrada
+        // Cuenta vacÃ­a o no encontrada
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorNumeroCuenta(null));
         assertThrows(ResourceNotFoundException.class, () -> clienteService.consultarPorNumeroCuenta("   "));
         when(clienteRepository.findByNumeroCuenta("NO_EXISTE")).thenReturn(Optional.empty());
@@ -402,7 +402,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Registrar cliente sin PIN, sin domicilio y reintento de número de cuenta único")
+    @DisplayName("Registrar cliente sin PIN, sin domicilio y reintento de nÃºmero de cuenta Ãºnico")
     void testRegistrarClienteCasosOpcionales() {
         registroRequest.setPin(null);
         registroRequest.setDomicilio(null);
@@ -426,7 +426,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Validación de fecha de nacimiento requerida y no futura")
+    @DisplayName("ValidaciÃ³n de fecha de nacimiento requerida y no futura")
     void testValidarMayoriaEdadCasos() {
         registroRequest.setFechaNacimiento(null);
         assertThrows(BusinessRuleException.class, () -> clienteService.registrarCliente(registroRequest));
@@ -518,7 +518,7 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Baja lógica sin usuario y sin cuentas asociadas")
+    @DisplayName("Baja lÃ³gica sin usuario y sin cuentas asociadas")
     void testBajaLogicaSinUsuarioNiCuentas() {
         Cliente cliente = Cliente.builder().id(1L).activo(true).usuario(null).cuentas(null).build();
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
@@ -613,7 +613,7 @@ class ClienteServiceImplTest {
 
         com.proyecto.servicios.model.ClientePatchRequest patchVacio = new com.proyecto.servicios.model.ClientePatchRequest();
         patchVacio.setCorreo("   "); // en blanco
-        patchVacio.setDomicilio(DomicilioRequest.builder().pais(null).build()); // pais explícitamente nulo cubre linea 293
+        patchVacio.setDomicilio(DomicilioRequest.builder().pais(null).build()); // pais explÃ­citamente nulo cubre linea 293
         assertNotNull(clienteService.patchCliente(4L, patchVacio));
 
         // Domicilio ya existente en cliente cubre linea 267 cuando dom != null
@@ -626,7 +626,7 @@ class ClienteServiceImplTest {
         patchNuevoCorreo.setCorreo("diferente@mail.com");
         assertNotNull(clienteService.patchCliente(4L, patchNuevoCorreo));
 
-        // Mismo correo (cubre rama falsa en línea 254: !correoPatch.equalsIgnoreCase(cliente.getCorreo()) == false)
+        // Mismo correo (cubre rama falsa en lÃ­nea 254: !correoPatch.equalsIgnoreCase(cliente.getCorreo()) == false)
         com.proyecto.servicios.model.ClientePatchRequest patchMismoCorreo = new com.proyecto.servicios.model.ClientePatchRequest();
         patchMismoCorreo.setCorreo("DIFERENTE@MAIL.COM");
         assertNotNull(clienteService.patchCliente(4L, patchMismoCorreo));

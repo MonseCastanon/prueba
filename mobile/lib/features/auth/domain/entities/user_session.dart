@@ -7,6 +7,8 @@ class UserSession extends Equatable {
     required this.rol,
     required this.plataforma,
     this.clienteId,
+    this.nombre,
+    this.apellidoPaterno,
   });
 
   final String token;
@@ -14,7 +16,26 @@ class UserSession extends Equatable {
   final String rol;
   final String plataforma;
   final int? clienteId;
+  final String? nombre;
+  final String? apellidoPaterno;
+
+  String get displayShortName {
+    final String firstName =
+        (nombre ?? '').trim().split(RegExp(r'\s+')).firstOrNull ?? '';
+    final String firstLastName =
+        (apellidoPaterno ?? '').trim().split(RegExp(r'\s+')).firstOrNull ?? '';
+    final String combined = '$firstName $firstLastName'.trim();
+    return combined.isNotEmpty ? combined : correo;
+  }
 
   @override
-  List<Object?> get props => <Object?>[token, correo, rol, plataforma, clienteId];
+  List<Object?> get props => <Object?>[
+        token,
+        correo,
+        rol,
+        plataforma,
+        clienteId,
+        nombre,
+        apellidoPaterno,
+      ];
 }

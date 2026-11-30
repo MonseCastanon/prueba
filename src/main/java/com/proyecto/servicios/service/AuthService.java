@@ -29,4 +29,8 @@ public interface AuthService {
     void reenviarOtp(ReenvioOtpRequest request);
 
     void logout(String authorizationHeader);
+
+    void enviarCodigoVerificacionRegistro(String correo);
+
+    void validarCodigoVerificacionRegistro(String correo, String codigo);
 }

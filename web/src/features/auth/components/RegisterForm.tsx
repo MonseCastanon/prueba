@@ -1,4 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { classifyError } from '../../../core/api/errorClassifier'
+import { authService } from '../services/authService'
+import {
+  CATALOGO_OCUPACIONES_SINCO,
+  CATALOGO_VIALIDADES_SUGERIDAS,
+  FALLBACK_ESTADOS_MEXICO,
+  onboardingCatalogService,
+} from '../services/onboardingCatalogService'
 import type {
   ClienteRegistroPayload,
   EstadoCivil,
@@ -51,12 +59,29 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[0-9]{10}$/
 const TEXT_FIELD_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$/
 const STREET_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#-]+$/
-const EXT_INT_PATTERN = /^[a-zA-Z0-9 -]+$/
+const EXT_INT_PATTERN = /^\d{1,5}$/
 const STATE_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$/
 const CP_PATTERN = /^[0-9]{5}$/
 const PASSWORD_PATTERN =
   /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&._-])[A-Za-z\d@$!%*?&._-]{8,64}$/
 const PIN_PATTERN = /^\d{4,6}$/
+
+function sanitizeLettersOnly(raw: string): string {
+  return raw.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]/g, '').replace(/\s{2,}/g, ' ')
+}
+
+function sanitizeDigitsOnly(raw: string): string {
+  return raw.replace(/\D/g, '')
+}
+
+function sanitizeDecimalOnly(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '')
+  const parts = cleaned.split('.')
+  if (parts.length <= 2) {
+    return cleaned
+  }
+  return `${parts[0]}.${parts.slice(1).join('')}`
+}
 
 function isAdultDate(isoDate: string): boolean {
   if (!isoDate) {
@@ -92,6 +117,12 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
 
   // Paso 2: Contacto y Laboral
   const [correo, setCorreo] = useState('')
+  const [emailCodeSent, setEmailCodeSent] = useState(false)
+  const [emailOtpCode, setEmailOtpCode] = useState('')
+  const [emailVerified, setEmailVerified] = useState(false)
+  const [emailSuccessAlert, setEmailSuccessAlert] = useState<string | null>(null)
+  const [sendingEmailCode, setSendingEmailCode] = useState(false)
+  const [verifyingEmailCode, setVerifyingEmailCode] = useState(false)
   const [telefonoMovil, setTelefonoMovil] = useState('')
   const [telefonoAlternativo, setTelefonoAlternativo] = useState('')
   const [ocupacion, setOcupacion] = useState('')
@@ -107,118 +138,344 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
   const [estado, setEstado] = useState('')
   const [codigoPostal, setCodigoPostal] = useState('')
 
+  // Catálogos dinámicos desde el backend
+  const [estadosCatalogo, setEstadosCatalogo] = useState<string[]>([
+    ...FALLBACK_ESTADOS_MEXICO,
+  ])
+  const [municipiosCatalogo, setMunicipiosCatalogo] = useState<string[]>([])
+  const [coloniasCatalogo, setColoniasCatalogo] = useState<string[]>([])
+
   // Paso 4: Seguridad
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [pin, setPin] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [invalidField, setInvalidField] = useState<string | null>(null)
 
-  const validateStep1 = (): string | null => {
+  useEffect(() => {
+    let active = true
+    void onboardingCatalogService.getEstadosMexico().then((list) => {
+      if (active && list.length > 0) {
+        setEstadosCatalogo(list)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const cleanEstado = estado.trim()
+    if (cleanEstado.length >= 2) {
+      void onboardingCatalogService
+        .getMunicipiosPorEstado(cleanEstado)
+        .then((list) => {
+          if (active) {
+            setMunicipiosCatalogo(list)
+          }
+        })
+    } else {
+      setMunicipiosCatalogo([])
+    }
+    return () => {
+      active = false
+    }
+  }, [estado])
+
+  useEffect(() => {
+    let active = true
+    if (codigoPostal.length === 5) {
+      void onboardingCatalogService
+        .getInfoPorCodigoPostal(codigoPostal)
+        .then((items) => {
+          if (!active || items.length === 0) {
+            return
+          }
+          const first = items[0]
+          if (first.estadoNombre) {
+            setEstado(sanitizeLettersOnly(first.estadoNombre))
+          }
+          if (first.municipioAlcaldia) {
+            setMunicipio(sanitizeLettersOnly(first.municipioAlcaldia))
+          }
+          const uniqueColonias = Array.from(
+            new Set(items.map((i) => i.colonia).filter(Boolean)),
+          )
+          setColoniasCatalogo(uniqueColonias)
+          if (uniqueColonias.length === 1) {
+            setColonia(uniqueColonias[0])
+          }
+        })
+    } else {
+      setColoniasCatalogo([])
+    }
+    return () => {
+      active = false
+    }
+  }, [codigoPostal])
+
+  const clearFieldError = (fieldKey: string) => {
+    if (invalidField === fieldKey) {
+      setInvalidField(null)
+    }
+  }
+
+  const handleSendEmailCode = async () => {
+    const cleanCorreo = correo.trim().toLowerCase()
+    if (!EMAIL_PATTERN.test(cleanCorreo)) {
+      setValidationError('Ingrese un correo electrónico válido antes de enviar el código.')
+      setInvalidField('reg-correo')
+      return
+    }
+    setSendingEmailCode(true)
+    setValidationError(null)
+    setInvalidField(null)
+    setEmailSuccessAlert(null)
+    try {
+      await authService.sendRegistrationEmailCode(cleanCorreo)
+      setEmailCodeSent(true)
+      setEmailVerified(false)
+      setEmailSuccessAlert(
+        'Se envió un código de verificación de 6 dígitos a su correo electrónico.',
+      )
+    } catch (err: unknown) {
+      const classified = classifyError(err)
+      setValidationError(classified.message)
+      setInvalidField('reg-correo')
+    } finally {
+      setSendingEmailCode(false)
+    }
+  }
+
+  const handleVerifyEmailCode = async () => {
+    const cleanCorreo = correo.trim().toLowerCase()
+    const cleanCode = emailOtpCode.trim()
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setValidationError('Ingrese el código de 6 dígitos enviado a su correo.')
+      setInvalidField('reg-correo-codigo')
+      return
+    }
+    setVerifyingEmailCode(true)
+    setValidationError(null)
+    setInvalidField(null)
+    try {
+      await authService.verifyRegistrationEmailCode(cleanCorreo, cleanCode)
+      setEmailVerified(true)
+      setEmailSuccessAlert('Correo verificado correctamente.')
+    } catch (err: unknown) {
+      const classified = classifyError(err)
+      setValidationError(classified.message)
+      setInvalidField('reg-correo-codigo')
+    } finally {
+      setVerifyingEmailCode(false)
+    }
+  }
+
+  const validateStep1 = (): { message: string; field: string } | null => {
     const cleanNombre = nombre.trim()
     if (cleanNombre.length < 2 || !NAME_PATTERN.test(cleanNombre)) {
-      return 'El nombre es obligatorio y solo debe contener letras.'
+      return {
+        message: 'El nombre es obligatorio y solo debe contener letras.',
+        field: 'reg-nombre',
+      }
     }
     const cleanSegundo = segundoNombre.trim()
     if (cleanSegundo !== '' && !NAME_PATTERN.test(cleanSegundo)) {
-      return 'El segundo nombre solo debe contener letras.'
+      return {
+        message: 'El segundo nombre solo debe contener letras.',
+        field: 'reg-segundo-nombre',
+      }
     }
     const cleanPaterno = apellidoPaterno.trim()
     if (cleanPaterno.length < 2 || !NAME_PATTERN.test(cleanPaterno)) {
-      return 'El apellido paterno es obligatorio y solo debe contener letras.'
+      return {
+        message: 'El apellido paterno es obligatorio y solo debe contener letras.',
+        field: 'reg-apellido-paterno',
+      }
     }
     const cleanMaterno = apellidoMaterno.trim()
     if (cleanMaterno.length < 2 || !NAME_PATTERN.test(cleanMaterno)) {
-      return 'El apellido materno es obligatorio y solo debe contener letras.'
+      return {
+        message: 'El apellido materno es obligatorio y solo debe contener letras.',
+        field: 'reg-apellido-materno',
+      }
     }
     if (!isAdultDate(fechaNacimiento)) {
-      return 'El solicitante debe ser mayor de 18 años.'
+      return {
+        message: 'El solicitante debe ser mayor de 18 años.',
+        field: 'reg-fecha-nacimiento',
+      }
     }
     const cleanCurp = curp.trim().toUpperCase()
     if (!CURP_PATTERN.test(cleanCurp)) {
-      return 'Formato de CURP oficial inválido (18 caracteres alfanuméricos).'
+      return {
+        message: 'Formato de CURP oficial inválido (18 caracteres alfanuméricos).',
+        field: 'reg-curp',
+      }
     }
     const cleanRfc = rfc.trim().toUpperCase()
     if (!RFC_PATTERN.test(cleanRfc)) {
-      return 'Formato de RFC de persona física inválido (13 caracteres).'
+      return {
+        message: 'Formato de RFC de persona física inválido (13 caracteres).',
+        field: 'reg-rfc',
+      }
     }
     return null
   }
 
-  const validateStep2 = (): string | null => {
+  const validateStep2 = (): { message: string; field: string } | null => {
     const cleanCorreo = correo.trim().toLowerCase()
     if (!EMAIL_PATTERN.test(cleanCorreo)) {
-      return 'Ingrese un correo electrónico válido.'
+      return {
+        message: 'Ingrese un correo electrónico válido.',
+        field: 'reg-correo',
+      }
+    }
+    if (!emailVerified) {
+      return {
+        message:
+          'Debe verificar que su correo electrónico exista mediante el código enviado.',
+        field: emailCodeSent ? 'reg-correo-codigo' : 'reg-correo',
+      }
     }
     const cleanTel = telefonoMovil.trim()
     if (!PHONE_PATTERN.test(cleanTel)) {
-      return 'El teléfono móvil debe contener exactamente 10 dígitos numéricos.'
+      return {
+        message: 'El teléfono móvil debe contener exactamente 10 dígitos numéricos.',
+        field: 'reg-telefono',
+      }
     }
     const cleanTelAlt = telefonoAlternativo.trim()
     if (cleanTelAlt !== '' && !PHONE_PATTERN.test(cleanTelAlt)) {
-      return 'El teléfono alternativo debe contener exactamente 10 dígitos numéricos.'
+      return {
+        message:
+          'El teléfono alternativo debe contener exactamente 10 dígitos numéricos.',
+        field: 'reg-telefono-alt',
+      }
     }
     const cleanOcupacion = ocupacion.trim()
     if (!cleanOcupacion || !TEXT_FIELD_PATTERN.test(cleanOcupacion)) {
-      return 'La ocupación es obligatoria y sin caracteres especiales.'
+      return {
+        message: 'La ocupación es obligatoria y sin caracteres especiales.',
+        field: 'reg-ocupacion',
+      }
     }
     const cleanEmpresa = empresa.trim()
     if (!cleanEmpresa || !TEXT_FIELD_PATTERN.test(cleanEmpresa)) {
-      return 'La empresa es obligatoria y sin caracteres especiales.'
+      return {
+        message: 'La empresa es obligatoria y sin caracteres especiales.',
+        field: 'reg-empresa',
+      }
     }
     const ingresoNum = Number(ingresoMensual)
     if (Number.isNaN(ingresoNum) || ingresoNum <= 0) {
-      return 'El ingreso mensual debe ser mayor a cero.'
+      return {
+        message: 'El ingreso mensual debe ser mayor a cero.',
+        field: 'reg-ingreso',
+      }
     }
     return null
   }
 
-  const validateStep3 = (): string | null => {
+  const validateStep3 = (): { message: string; field: string } | null => {
     const cleanCalle = calle.trim()
     if (!cleanCalle || !STREET_PATTERN.test(cleanCalle)) {
-      return 'La calle del domicilio es obligatoria.'
+      return {
+        message: 'La calle del domicilio es obligatoria.',
+        field: 'reg-calle',
+      }
     }
     const cleanNumExt = numeroExterior.trim()
-    if (!cleanNumExt || !EXT_INT_PATTERN.test(cleanNumExt)) {
-      return 'El número exterior es obligatorio.'
+    const numExtVal = Number(cleanNumExt)
+    if (
+      !cleanNumExt ||
+      !EXT_INT_PATTERN.test(cleanNumExt) ||
+      Number.isNaN(numExtVal) ||
+      numExtVal < 1 ||
+      numExtVal > 99999
+    ) {
+      return {
+        message:
+          'El número exterior es obligatorio y debe ser numérico (rango estándar 1 a 99999).',
+        field: 'reg-num-ext',
+      }
     }
     const cleanNumInt = numeroInterior.trim()
-    if (cleanNumInt !== '' && !EXT_INT_PATTERN.test(cleanNumInt)) {
-      return 'El número interior contiene caracteres inválidos.'
+    if (cleanNumInt !== '') {
+      const numIntVal = Number(cleanNumInt)
+      if (
+        !EXT_INT_PATTERN.test(cleanNumInt) ||
+        Number.isNaN(numIntVal) ||
+        numIntVal < 1 ||
+        numIntVal > 99999
+      ) {
+        return {
+          message:
+            'El número interior debe contener únicamente dígitos numéricos (1 a 99999).',
+          field: 'reg-num-int',
+        }
+      }
     }
     const cleanColonia = colonia.trim()
     if (!cleanColonia || !TEXT_FIELD_PATTERN.test(cleanColonia)) {
-      return 'La colonia es obligatoria.'
-    }
-    const cleanMunicipio = municipio.trim()
-    if (!cleanMunicipio || !TEXT_FIELD_PATTERN.test(cleanMunicipio)) {
-      return 'El municipio o alcaldía es obligatorio.'
+      return {
+        message: 'La colonia es obligatoria.',
+        field: 'reg-colonia',
+      }
     }
     const cleanEstado = estado.trim()
     if (!cleanEstado || !STATE_PATTERN.test(cleanEstado)) {
-      return 'El estado es obligatorio y solo debe contener letras.'
+      return {
+        message: 'El estado es obligatorio y solo debe contener letras.',
+        field: 'reg-estado',
+      }
+    }
+    const cleanMunicipio = municipio.trim()
+    if (!cleanMunicipio || !STATE_PATTERN.test(cleanMunicipio)) {
+      return {
+        message:
+          'El municipio o alcaldía es obligatorio y solo debe contener letras.',
+        field: 'reg-municipio',
+      }
     }
     const cleanCp = codigoPostal.trim()
     if (!CP_PATTERN.test(cleanCp)) {
-      return 'El código postal debe contener exactamente 5 dígitos numéricos.'
+      return {
+        message: 'El código postal debe contener exactamente 5 dígitos numéricos.',
+        field: 'reg-cp',
+      }
     }
     return null
   }
 
-  const validateStep4 = (): string | null => {
+  const validateStep4 = (): { message: string; field: string } | null => {
     if (!PASSWORD_PATTERN.test(password)) {
-      return 'La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial.'
+      return {
+        message:
+          'La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial.',
+        field: 'reg-password',
+      }
     }
     if (password !== confirmPassword) {
-      return 'La confirmación de contraseña no coincide.'
+      return {
+        message: 'La confirmación de contraseña no coincide.',
+        field: 'reg-confirm-password',
+      }
     }
     const cleanPin = pin.trim()
     if (!PIN_PATTERN.test(cleanPin)) {
-      return 'El PIN transaccional debe contener entre 4 y 6 dígitos numéricos.'
+      return {
+        message: 'El PIN transaccional debe contener entre 4 y 6 dígitos numéricos.',
+        field: 'reg-pin',
+      }
     }
     return null
   }
 
-  const validateCurrentStep = (step: number): string | null => {
+  const validateCurrentStep = (
+    step: number,
+  ): { message: string; field: string } | null => {
     if (step === 1) return validateStep1()
     if (step === 2) return validateStep2()
     if (step === 3) return validateStep3()
@@ -227,18 +484,96 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
 
   const handlePreviousStep = () => {
     setValidationError(null)
+    setInvalidField(null)
     setSlideDirection('prev')
     setCurrentStep((prev) => Math.max(1, prev - 1))
   }
 
   const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    // Si estamos en el paso 2 y el usuario ingresó correo o código y presionó Enter / Continuar:
+    // 1) Si ya escribió el código de 6 dígitos pero aún no pulsó "Verificar correo", verificarlo automáticamente.
+    // 2) Si aún no ha enviado el código pero el correo es válido, enviar el código automáticamente y mostrar el campo de código.
+    if (currentStep === 2 && !emailVerified) {
+      const cleanCorreo = correo.trim().toLowerCase()
+      const cleanCode = emailOtpCode.trim()
+      if (emailCodeSent && /^\d{6}$/.test(cleanCode)) {
+        setVerifyingEmailCode(true)
+        setValidationError(null)
+        setInvalidField(null)
+        let verifiedNow = false
+        try {
+          await authService.verifyRegistrationEmailCode(cleanCorreo, cleanCode)
+          setEmailVerified(true)
+          setEmailSuccessAlert('Correo verificado correctamente.')
+          verifiedNow = true
+        } catch (err: unknown) {
+          const classified = classifyError(err)
+          setValidationError(classified.message)
+          setInvalidField('reg-correo-codigo')
+          return
+        } finally {
+          setVerifyingEmailCode(false)
+        }
+        if (verifiedNow) {
+          // Validar el resto de los campos del paso 2 tras verificar el correo
+          const cleanTel = telefonoMovil.trim()
+          if (!PHONE_PATTERN.test(cleanTel)) {
+            setValidationError(
+              'El teléfono móvil debe contener exactamente 10 dígitos numéricos.',
+            )
+            setInvalidField('reg-telefono')
+            return
+          }
+          const cleanTelAlt = telefonoAlternativo.trim()
+          if (cleanTelAlt !== '' && !PHONE_PATTERN.test(cleanTelAlt)) {
+            setValidationError(
+              'El teléfono alternativo debe contener exactamente 10 dígitos numéricos.',
+            )
+            setInvalidField('reg-telefono-alt')
+            return
+          }
+          const cleanOcupacion = ocupacion.trim()
+          if (!cleanOcupacion || !TEXT_FIELD_PATTERN.test(cleanOcupacion)) {
+            setValidationError(
+              'La ocupación es obligatoria y sin caracteres especiales.',
+            )
+            setInvalidField('reg-ocupacion')
+            return
+          }
+          const cleanEmpresa = empresa.trim()
+          if (!cleanEmpresa || !TEXT_FIELD_PATTERN.test(cleanEmpresa)) {
+            setValidationError(
+              'La empresa es obligatoria y sin caracteres especiales.',
+            )
+            setInvalidField('reg-empresa')
+            return
+          }
+          const ingresoNum = Number(ingresoMensual)
+          if (Number.isNaN(ingresoNum) || ingresoNum <= 0) {
+            setValidationError('El ingreso mensual debe ser mayor a cero.')
+            setInvalidField('reg-ingreso')
+            return
+          }
+          setSlideDirection('next')
+          setCurrentStep((prev) => prev + 1)
+          return
+        }
+      } else if (!emailCodeSent && EMAIL_PATTERN.test(cleanCorreo)) {
+        await handleSendEmailCode()
+        return
+      }
+    }
+
     const stepError = validateCurrentStep(currentStep)
     if (stepError) {
-      setValidationError(stepError)
+      setValidationError(stepError.message)
+      setInvalidField(stepError.field)
       return
     }
     setValidationError(null)
+    setInvalidField(null)
 
     if (currentStep < WIZARD_STEPS.length) {
       setSlideDirection('next')
@@ -327,8 +662,13 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-nombre"
                   type="text"
                   value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
+                  onChange={(e) => {
+                    setNombre(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-nombre')
+                  }}
                   placeholder="Juan"
+                  aria-invalid={invalidField === 'reg-nombre'}
+                  className={invalidField === 'reg-nombre' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -338,8 +678,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-segundo-nombre"
                   type="text"
                   value={segundoNombre}
-                  onChange={(e) => setSegundoNombre(e.target.value)}
+                  onChange={(e) => {
+                    setSegundoNombre(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-segundo-nombre')
+                  }}
                   placeholder="Carlos (opcional)"
+                  aria-invalid={invalidField === 'reg-segundo-nombre'}
+                  className={
+                    invalidField === 'reg-segundo-nombre' ? 'input-error' : undefined
+                  }
                 />
               </div>
               <div className="form-group">
@@ -348,8 +695,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-apellido-paterno"
                   type="text"
                   value={apellidoPaterno}
-                  onChange={(e) => setApellidoPaterno(e.target.value)}
+                  onChange={(e) => {
+                    setApellidoPaterno(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-apellido-paterno')
+                  }}
                   placeholder="Perez"
+                  aria-invalid={invalidField === 'reg-apellido-paterno'}
+                  className={
+                    invalidField === 'reg-apellido-paterno' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -359,8 +713,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-apellido-materno"
                   type="text"
                   value={apellidoMaterno}
-                  onChange={(e) => setApellidoMaterno(e.target.value)}
+                  onChange={(e) => {
+                    setApellidoMaterno(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-apellido-materno')
+                  }}
                   placeholder="Lopez"
+                  aria-invalid={invalidField === 'reg-apellido-materno'}
+                  className={
+                    invalidField === 'reg-apellido-materno' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -370,7 +731,14 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-fecha-nacimiento"
                   type="date"
                   value={fechaNacimiento}
-                  onChange={(e) => setFechaNacimiento(e.target.value)}
+                  onChange={(e) => {
+                    setFechaNacimiento(e.target.value)
+                    clearFieldError('reg-fecha-nacimiento')
+                  }}
+                  aria-invalid={invalidField === 'reg-fecha-nacimiento'}
+                  className={
+                    invalidField === 'reg-fecha-nacimiento' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -393,8 +761,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   type="text"
                   maxLength={18}
                   value={curp}
-                  onChange={(e) => setCurp(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setCurp(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                    )
+                    clearFieldError('reg-curp')
+                  }}
                   placeholder="PELJ950815HDFRPR01"
+                  aria-invalid={invalidField === 'reg-curp'}
+                  className={invalidField === 'reg-curp' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -405,8 +780,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   type="text"
                   maxLength={13}
                   value={rfc}
-                  onChange={(e) => setRfc(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setRfc(
+                      e.target.value.toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''),
+                    )
+                    clearFieldError('reg-rfc')
+                  }}
                   placeholder="PELJ950815XXX"
+                  aria-invalid={invalidField === 'reg-rfc'}
+                  className={invalidField === 'reg-rfc' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -437,29 +819,108 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
             <legend className="register-legend">
               2. {activeMeta.title} — {activeMeta.subtitle}
             </legend>
-            <div className="register-grid">
-              <div className="form-group">
-                <label htmlFor="reg-correo">Correo electrónico *</label>
-                <input
-                  id="reg-correo"
-                  type="email"
-                  value={correo}
-                  onChange={(e) => setCorreo(e.target.value)}
-                  placeholder="cliente@correo.com"
-                  required
-                />
+            {emailSuccessAlert && (
+              <div role="status" className="success-alert">
+                {emailSuccessAlert}
               </div>
+            )}
+            <div className="register-grid">
+              <div className="form-group form-group-full">
+                <label htmlFor="reg-correo">Correo electrónico *</label>
+                <div className="inline-action-group">
+                  <input
+                    id="reg-correo"
+                    type="email"
+                    value={correo}
+                    onChange={(e) => {
+                      setCorreo(e.target.value)
+                      setEmailVerified(false)
+                      setEmailCodeSent(false)
+                      setEmailOtpCode('')
+                      setEmailSuccessAlert(null)
+                      clearFieldError('reg-correo')
+                    }}
+                    placeholder="cliente@correo.com"
+                    aria-invalid={invalidField === 'reg-correo'}
+                    className={
+                      invalidField === 'reg-correo' ? 'input-error' : undefined
+                    }
+                    required
+                  />
+                  <button
+                    type="button"
+                    disabled={loading || sendingEmailCode || emailVerified}
+                    onClick={() => void handleSendEmailCode()}
+                    className="btn-secondary"
+                  >
+                    {emailVerified
+                      ? 'Verificado'
+                      : sendingEmailCode
+                        ? 'Enviando...'
+                        : emailCodeSent
+                          ? 'Reenviar código'
+                          : 'Enviar código'}
+                  </button>
+                </div>
+              </div>
+              {emailCodeSent && !emailVerified && (
+                <div className="form-group form-group-full">
+                  <label htmlFor="reg-correo-codigo">
+                    Código de verificación de correo (6 dígitos) *
+                  </label>
+                  <div className="inline-action-group">
+                    <input
+                      id="reg-correo-codigo"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={emailOtpCode}
+                      onChange={(e) => {
+                        setEmailOtpCode(sanitizeDigitsOnly(e.target.value))
+                        clearFieldError('reg-correo-codigo')
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void handleVerifyEmailCode()
+                        }
+                      }}
+                      placeholder="123456"
+                      aria-invalid={invalidField === 'reg-correo-codigo'}
+                      className={
+                        invalidField === 'reg-correo-codigo'
+                          ? 'input-error'
+                          : undefined
+                      }
+                    />
+                    <button
+                      type="button"
+                      disabled={loading || verifyingEmailCode}
+                      onClick={() => void handleVerifyEmailCode()}
+                      className="btn-primary"
+                    >
+                      {verifyingEmailCode ? 'Validando...' : 'Verificar correo'}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="form-group">
                 <label htmlFor="reg-telefono">Teléfono móvil (10 dígitos) *</label>
                 <input
                   id="reg-telefono"
                   type="tel"
+                  inputMode="numeric"
                   maxLength={10}
                   value={telefonoMovil}
-                  onChange={(e) =>
-                    setTelefonoMovil(e.target.value.replace(/\D/g, ''))
-                  }
+                  onChange={(e) => {
+                    setTelefonoMovil(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-telefono')
+                  }}
                   placeholder="5512345678"
+                  aria-invalid={invalidField === 'reg-telefono'}
+                  className={
+                    invalidField === 'reg-telefono' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -468,12 +929,18 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                 <input
                   id="reg-telefono-alt"
                   type="tel"
+                  inputMode="numeric"
                   maxLength={10}
                   value={telefonoAlternativo}
-                  onChange={(e) =>
-                    setTelefonoAlternativo(e.target.value.replace(/\D/g, ''))
-                  }
+                  onChange={(e) => {
+                    setTelefonoAlternativo(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-telefono-alt')
+                  }}
                   placeholder="5587654321 (opcional)"
+                  aria-invalid={invalidField === 'reg-telefono-alt'}
+                  className={
+                    invalidField === 'reg-telefono-alt' ? 'input-error' : undefined
+                  }
                 />
               </div>
               <div className="form-group">
@@ -481,11 +948,24 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                 <input
                   id="reg-ocupacion"
                   type="text"
+                  list="catalogo-ocupaciones-sinco"
                   value={ocupacion}
-                  onChange={(e) => setOcupacion(e.target.value)}
-                  placeholder="Ingeniero de Software"
+                  onChange={(e) => {
+                    setOcupacion(e.target.value)
+                    clearFieldError('reg-ocupacion')
+                  }}
+                  placeholder="Seleccione o escriba su profesión..."
+                  aria-invalid={invalidField === 'reg-ocupacion'}
+                  className={
+                    invalidField === 'reg-ocupacion' ? 'input-error' : undefined
+                  }
                   required
                 />
+                <datalist id="catalogo-ocupaciones-sinco">
+                  {CATALOGO_OCUPACIONES_SINCO.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-empresa">Empresa *</label>
@@ -493,8 +973,13 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-empresa"
                   type="text"
                   value={empresa}
-                  onChange={(e) => setEmpresa(e.target.value)}
+                  onChange={(e) => {
+                    setEmpresa(e.target.value)
+                    clearFieldError('reg-empresa')
+                  }}
                   placeholder="Tech Solutions SA"
+                  aria-invalid={invalidField === 'reg-empresa'}
+                  className={invalidField === 'reg-empresa' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -502,12 +987,16 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                 <label htmlFor="reg-ingreso">Ingreso mensual (MXN) *</label>
                 <input
                   id="reg-ingreso"
-                  type="number"
-                  step="0.01"
-                  min="1"
+                  type="text"
+                  inputMode="decimal"
                   value={ingresoMensual}
-                  onChange={(e) => setIngresoMensual(e.target.value)}
+                  onChange={(e) => {
+                    setIngresoMensual(sanitizeDecimalOnly(e.target.value))
+                    clearFieldError('reg-ingreso')
+                  }}
                   placeholder="25000.00"
+                  aria-invalid={invalidField === 'reg-ingreso'}
+                  className={invalidField === 'reg-ingreso' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -526,56 +1015,20 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
             </legend>
             <div className="register-grid">
               <div className="form-group">
-                <label htmlFor="reg-calle">Calle *</label>
+                <label htmlFor="reg-cp">Código postal (5 dígitos) *</label>
                 <input
-                  id="reg-calle"
+                  id="reg-cp"
                   type="text"
-                  value={calle}
-                  onChange={(e) => setCalle(e.target.value)}
-                  placeholder="Av. Insurgentes Sur"
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-num-ext">Número exterior *</label>
-                <input
-                  id="reg-num-ext"
-                  type="text"
-                  value={numeroExterior}
-                  onChange={(e) => setNumeroExterior(e.target.value)}
-                  placeholder="1602"
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-num-int">Número interior</label>
-                <input
-                  id="reg-num-int"
-                  type="text"
-                  value={numeroInterior}
-                  onChange={(e) => setNumeroInterior(e.target.value)}
-                  placeholder="Piso 4 (opcional)"
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-colonia">Colonia *</label>
-                <input
-                  id="reg-colonia"
-                  type="text"
-                  value={colonia}
-                  onChange={(e) => setColonia(e.target.value)}
-                  placeholder="Crédito Constructor"
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-municipio">Municipio o Alcaldía *</label>
-                <input
-                  id="reg-municipio"
-                  type="text"
-                  value={municipio}
-                  onChange={(e) => setMunicipio(e.target.value)}
-                  placeholder="Benito Juárez"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={codigoPostal}
+                  onChange={(e) => {
+                    setCodigoPostal(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-cp')
+                  }}
+                  placeholder="03940"
+                  aria-invalid={invalidField === 'reg-cp'}
+                  className={invalidField === 'reg-cp' ? 'input-error' : undefined}
                   required
                 />
               </div>
@@ -584,24 +1037,124 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                 <input
                   id="reg-estado"
                   type="text"
+                  list="catalogo-estados-mexico"
                   value={estado}
-                  onChange={(e) => setEstado(e.target.value)}
-                  placeholder="Ciudad de México"
+                  onChange={(e) => {
+                    setEstado(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-estado')
+                  }}
+                  placeholder="Seleccione o escriba el estado"
+                  aria-invalid={invalidField === 'reg-estado'}
+                  className={invalidField === 'reg-estado' ? 'input-error' : undefined}
+                  required
+                />
+                <datalist id="catalogo-estados-mexico">
+                  {estadosCatalogo.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-group">
+                <label htmlFor="reg-municipio">Municipio o Alcaldía *</label>
+                <input
+                  id="reg-municipio"
+                  type="text"
+                  list="catalogo-municipios-estado"
+                  value={municipio}
+                  onChange={(e) => {
+                    setMunicipio(sanitizeLettersOnly(e.target.value))
+                    clearFieldError('reg-municipio')
+                  }}
+                  placeholder="Seleccione o escriba el municipio"
+                  aria-invalid={invalidField === 'reg-municipio'}
+                  className={
+                    invalidField === 'reg-municipio' ? 'input-error' : undefined
+                  }
+                  required
+                />
+                <datalist id="catalogo-municipios-estado">
+                  {municipiosCatalogo.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-group">
+                <label htmlFor="reg-colonia">Colonia *</label>
+                <input
+                  id="reg-colonia"
+                  type="text"
+                  list="catalogo-colonias-cp"
+                  value={colonia}
+                  onChange={(e) => {
+                    setColonia(e.target.value)
+                    clearFieldError('reg-colonia')
+                  }}
+                  placeholder="Crédito Constructor"
+                  aria-invalid={invalidField === 'reg-colonia'}
+                  className={invalidField === 'reg-colonia' ? 'input-error' : undefined}
+                  required
+                />
+                <datalist id="catalogo-colonias-cp">
+                  {coloniasCatalogo.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-group">
+                <label htmlFor="reg-calle">Calle *</label>
+                <input
+                  id="reg-calle"
+                  type="text"
+                  list="catalogo-calles-sugeridas"
+                  value={calle}
+                  onChange={(e) => {
+                    setCalle(e.target.value)
+                    clearFieldError('reg-calle')
+                  }}
+                  placeholder="Av. Insurgentes Sur"
+                  aria-invalid={invalidField === 'reg-calle'}
+                  className={invalidField === 'reg-calle' ? 'input-error' : undefined}
+                  required
+                />
+                <datalist id="catalogo-calles-sugeridas">
+                  {CATALOGO_VIALIDADES_SUGERIDAS.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-group">
+                <label htmlFor="reg-num-ext">Número exterior *</label>
+                <input
+                  id="reg-num-ext"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={numeroExterior}
+                  onChange={(e) => {
+                    setNumeroExterior(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-num-ext')
+                  }}
+                  placeholder="1602 (rango 1-99999)"
+                  aria-invalid={invalidField === 'reg-num-ext'}
+                  className={invalidField === 'reg-num-ext' ? 'input-error' : undefined}
                   required
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="reg-cp">Código postal (5 dígitos) *</label>
+                <label htmlFor="reg-num-int">Número interior (opcional)</label>
                 <input
-                  id="reg-cp"
+                  id="reg-num-int"
                   type="text"
+                  inputMode="numeric"
                   maxLength={5}
-                  value={codigoPostal}
-                  onChange={(e) =>
-                    setCodigoPostal(e.target.value.replace(/\D/g, ''))
-                  }
-                  placeholder="03940"
-                  required
+                  value={numeroInterior}
+                  onChange={(e) => {
+                    setNumeroInterior(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-num-int')
+                  }}
+                  placeholder="402 (solo números)"
+                  aria-invalid={invalidField === 'reg-num-int'}
+                  className={invalidField === 'reg-num-int' ? 'input-error' : undefined}
                 />
               </div>
             </div>
@@ -624,9 +1177,16 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-password"
                   type="password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    clearFieldError('reg-password')
+                  }}
                   placeholder="Mínimo 8 caracteres (A-z, 0-9, símbolo)"
                   autoComplete="new-password"
+                  aria-invalid={invalidField === 'reg-password'}
+                  className={
+                    invalidField === 'reg-password' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -636,9 +1196,16 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   id="reg-confirm-password"
                   type="password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    clearFieldError('reg-confirm-password')
+                  }}
                   placeholder="Repita su contraseña"
                   autoComplete="new-password"
+                  aria-invalid={invalidField === 'reg-confirm-password'}
+                  className={
+                    invalidField === 'reg-confirm-password' ? 'input-error' : undefined
+                  }
                   required
                 />
               </div>
@@ -650,9 +1217,14 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                   inputMode="numeric"
                   maxLength={6}
                   value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => {
+                    setPin(sanitizeDigitsOnly(e.target.value))
+                    clearFieldError('reg-pin')
+                  }}
                   placeholder="1234"
                   autoComplete="off"
+                  aria-invalid={invalidField === 'reg-pin'}
+                  className={invalidField === 'reg-pin' ? 'input-error' : undefined}
                   required
                 />
               </div>

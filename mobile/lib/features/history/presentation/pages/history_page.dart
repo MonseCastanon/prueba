@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../bloc/history_bloc.dart';
 import '../bloc/history_event.dart';
 import '../bloc/history_state.dart';
@@ -45,14 +46,14 @@ class _HistoryPageState extends State<HistoryPage> {
     return BlocBuilder<HistoryBloc, HistoryState>(
       builder: (BuildContext context, HistoryState state) {
         if (state.loading) {
-          return const Center(child: CircularProgressIndicator());
+          return const _HistorySkeletonList();
         }
         if (state.errorMessage != null && state.items.isEmpty) {
           return Center(child: Text(state.errorMessage!));
         }
         if (state.items.isEmpty) {
           return const Center(
-            child: Text('Aún no cuenta con compras exitosas registradas.'),
+            child: Text('Aún no cuenta con tickets registrados.'),
           );
         }
 
@@ -75,6 +76,66 @@ class _HistoryPageState extends State<HistoryPage> {
               }
               return HistoryItemCard(record: state.items[index]);
             },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _HistorySkeletonList extends StatelessWidget {
+  const _HistorySkeletonList();
+
+  Widget _bar(double width, double height) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.borderSubtle,
+        borderRadius: BorderRadius.circular(4),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      key: const Key('history_skeleton_list'),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      itemCount: 6,
+      itemBuilder: (BuildContext context, int index) {
+        return Card(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _bar(150, 14),
+                      const SizedBox(height: 8),
+                      _bar(220, 11),
+                      const SizedBox(height: 6),
+                      _bar(120, 11),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _bar(56, 16),
+              ],
+            ),
           ),
         );
       },

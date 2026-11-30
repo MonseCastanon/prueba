@@ -1,8 +1,12 @@
 package com.proyecto.servicios.controller;
 
+import com.proyecto.servicios.model.ApiResponse;
+import com.proyecto.servicios.model.GenericResponse;
 import com.proyecto.servicios.model.LoginRequest;
 import com.proyecto.servicios.model.request.ForzarCierreSesionRequest;
 import com.proyecto.servicios.model.request.ReenvioOtpRequest;
+import com.proyecto.servicios.model.request.SolicitudCodigoCorreoRequest;
+import com.proyecto.servicios.model.request.ValidarCodigoCorreoRequest;
 import com.proyecto.servicios.model.request.VerificacionOtpRequest;
 import com.proyecto.servicios.model.response.AuthTokenResponse;
 import com.proyecto.servicios.model.response.PreAuthResponse;
@@ -58,5 +62,25 @@ public class AuthController {
     public ResponseEntity<Void> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         authService.logout(authorization);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/registro/correo/enviar-codigo")
+    @Operation(summary = "Enviar código OTP para verificar existencia de correo durante el registro")
+    public ResponseEntity<ApiResponse<GenericResponse>> enviarCodigoRegistroCorreo(
+            @Valid @RequestBody SolicitudCodigoCorreoRequest request) {
+        authService.enviarCodigoVerificacionRegistro(request.correo());
+        return ResponseEntity.ok(ApiResponse.exito(
+                "Se envió un código de verificación a su correo electrónico",
+                new GenericResponse(0, "Código enviado exitosamente")));
+    }
+
+    @PostMapping("/registro/correo/validar-codigo")
+    @Operation(summary = "Validar código OTP de verificación de correo durante el registro")
+    public ResponseEntity<ApiResponse<GenericResponse>> validarCodigoRegistroCorreo(
+            @Valid @RequestBody ValidarCodigoCorreoRequest request) {
+        authService.validarCodigoVerificacionRegistro(request.correo(), request.codigo());
+        return ResponseEntity.ok(ApiResponse.exito(
+                "Correo verificado correctamente",
+                new GenericResponse(0, "Correo verificado correctamente")));
     }
 }

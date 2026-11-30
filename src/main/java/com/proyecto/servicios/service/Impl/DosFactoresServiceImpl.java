@@ -17,7 +17,10 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -33,6 +36,19 @@ public class DosFactoresServiceImpl implements DosFactoresService {
     private final OtpHasher hasher;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
+    private final Map<String, OtpTemporalCorreo> verificacionesCorreo = new ConcurrentHashMap<>();
+
+    private static final class OtpTemporalCorreo {
+        private final String codigoHash;
+        private final Instant fechaExpiracion;
+        private int intentosFallidos;
+        private boolean utilizado;
+
+        private OtpTemporalCorreo(String codigoHash, Instant fechaExpiracion) {
+            this.codigoHash = codigoHash;
+            this.fechaExpiracion = fechaExpiracion;
+        }
+    }
 
     public DosFactoresServiceImpl(CodigoOtpRepository codigoRepository,
                                   OtpCorreoService correoService,
@@ -104,5 +120,39 @@ public class DosFactoresServiceImpl implements DosFactoresService {
         codigoRepository.save(otp);
         boolean agotado = otp.getIntentosFallidos() >= MAX_INTENTOS;
         throw new OtpInvalidoException(agotado ? Motivo.INTENTOS_AGOTADOS : Motivo.CODIGO_INVALIDO);
+    }
+
+    @Override
+    public void enviarCodigoVerificacionCorreo(String correo) {
+        String correoNorm = correo == null ? "" : correo.trim().toLowerCase(Locale.ROOT);
+        String codigo = String.format("%06d", random.nextInt(LIMITE_CODIGO));
+        Instant ahora = clock.instant();
+        verificacionesCorreo.put(
+                correoNorm,
+                new OtpTemporalCorreo(hasher.hash(codigo), ahora.plus(VIGENCIA))
+        );
+        correoService.enviarCodigo(correoNorm, codigo, VIGENCIA.toMinutes());
+        log.info("Código de verificación de correo emitido para registro: {}", correoNorm);
+    }
+
+    @Override
+    public void validarCodigoVerificacionCorreo(String correo, String codigo) {
+        String correoNorm = correo == null ? "" : correo.trim().toLowerCase(Locale.ROOT);
+        OtpTemporalCorreo otp = verificacionesCorreo.get(correoNorm);
+        if (otp == null || otp.utilizado) {
+            throw new OtpInvalidoException(Motivo.CODIGO_INVALIDO);
+        }
+        if (otp.intentosFallidos >= MAX_INTENTOS) {
+            throw new OtpInvalidoException(Motivo.INTENTOS_AGOTADOS);
+        }
+        if (!otp.fechaExpiracion.isAfter(clock.instant())) {
+            throw new OtpInvalidoException(Motivo.CODIGO_EXPIRADO);
+        }
+        if (!hasher.coincide(codigo, otp.codigoHash)) {
+            otp.intentosFallidos += 1;
+            boolean agotado = otp.intentosFallidos >= MAX_INTENTOS;
+            throw new OtpInvalidoException(agotado ? Motivo.INTENTOS_AGOTADOS : Motivo.CODIGO_INVALIDO);
+        }
+        otp.utilizado = true;
     }
 }

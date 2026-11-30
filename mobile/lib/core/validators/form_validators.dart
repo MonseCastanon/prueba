@@ -15,7 +15,7 @@ class FormValidators {
       RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$');
   static final RegExp _streetRegex =
       RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#-]+$');
-  static final RegExp _extIntRegex = RegExp(r'^[a-zA-Z0-9 -]+$');
+  static final RegExp _extIntRegex = RegExp(r'^\d{1,5}$');
   static final RegExp _stateRegex = RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$');
   static final RegExp _cpRegex = RegExp(r'^[0-9]{5}$');
   static final RegExp _strongPasswordRegex = RegExp(
@@ -153,8 +153,12 @@ class FormValidators {
     if (clean.isEmpty) {
       return required ? 'El número exterior es obligatorio.' : null;
     }
-    if (!_extIntRegex.hasMatch(clean)) {
-      return 'Contiene caracteres inválidos.';
+    final int? parsed = int.tryParse(clean);
+    if (!_extIntRegex.hasMatch(clean) ||
+        parsed == null ||
+        parsed < 1 ||
+        parsed > 99999) {
+      return 'Ingrese un número válido (rango estándar 1 a 99999, sin letras).';
     }
     return null;
   }
@@ -163,6 +167,14 @@ class FormValidators {
     final String clean = (value ?? '').trim();
     if (clean.isEmpty || !_stateRegex.hasMatch(clean)) {
       return 'El estado es obligatorio y solo debe contener letras.';
+    }
+    return null;
+  }
+
+  static String? validateMunicipalityName(String? value) {
+    final String clean = (value ?? '').trim();
+    if (clean.isEmpty || !_stateRegex.hasMatch(clean)) {
+      return 'El municipio o alcaldía es obligatorio y solo debe contener letras.';
     }
     return null;
   }

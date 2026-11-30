@@ -54,4 +54,17 @@ export const authService = {
     )
     return response.data?.datos?.[0] ?? null
   },
+
+  async sendRegistrationEmailCode(correo: string): Promise<void> {
+    await axiosClient.post('/auth/registro/correo/enviar-codigo', {
+      correo: correo.trim().toLowerCase(),
+    })
+  },
+
+  async verifyRegistrationEmailCode(correo: string, codigo: string): Promise<void> {
+    await axiosClient.post('/auth/registro/correo/validar-codigo', {
+      correo: correo.trim().toLowerCase(),
+      codigo: codigo.trim(),
+    })
+  },
 }

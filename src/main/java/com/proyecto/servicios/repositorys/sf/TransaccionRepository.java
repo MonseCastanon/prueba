@@ -32,6 +32,13 @@ public interface TransaccionRepository extends JpaRepository<Transaccion, UUID> 
     Page<Transaccion> findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
             Long usuarioId, EstadoTransaccion estado, Pageable pageable);
 
+    /**
+     * Historial completo aislado por usuario (BOLA): todos los tickets (pagados, pendientes, inciertos, reversados)
+     * del usuario dado, ordenados del más reciente al más antiguo.
+     */
+    Page<Transaccion> findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+            Long usuarioId, Pageable pageable);
+
     List<Transaccion> findTop50ByEstadoInAndFechaEnvioBetweenOrderByFechaEnvioAsc(
             Collection<EstadoTransaccion> estados,
             OffsetDateTime desde,

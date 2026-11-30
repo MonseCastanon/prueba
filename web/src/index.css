@@ -176,6 +176,35 @@ body {
   flex-direction: column;
   gap: 0.375rem;
   margin-bottom: 1rem;
+  min-width: 0;
+}
+
+.form-group input,
+.form-group select {
+  width: 100%;
+  min-width: 0;
+}
+
+.form-group-full {
+  grid-column: 1 / -1;
+}
+
+.inline-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.inline-action-group input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.inline-action-group button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .form-group input {
@@ -183,6 +212,23 @@ body {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   font-size: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.form-group input.input-error,
+.form-group select.input-error,
+.form-group input[aria-invalid='true'],
+.form-group select[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+  background-color: #fef2f2;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.15);
+}
+
+.field-error-text {
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 0.15rem;
 }
 
 .btn-primary,
@@ -705,11 +751,16 @@ button:disabled {
   display: grid;
   grid-template-columns: 1fr;
   gap: 0.75rem 1rem;
+  width: 100%;
+}
+
+.register-grid > * {
+  min-width: 0;
 }
 
 @media (min-width: 600px) {
   .register-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1879,3 +1930,13 @@ button:disabled {
   min-width: 210px;
   padding: 0.75rem 1.35rem;
 }
+
+.skeleton-block {
+  display: block;
+  height: 0.95rem;
+  min-width: 3rem;
+  width: 100%;
+  border-radius: 0.375rem;
+  background-color: #e2e8f0;
+}
+

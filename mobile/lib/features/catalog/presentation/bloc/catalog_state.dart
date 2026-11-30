@@ -8,6 +8,7 @@ class CatalogState extends Equatable {
     this.filteredProducts = const <Product>[],
     this.categories = const <String>['TODAS'],
     this.selectedCategory = 'TODAS',
+    this.selectedCategories = const <String>[],
     this.searchQuery = '',
     this.errorMessage,
   });
@@ -17,6 +18,7 @@ class CatalogState extends Equatable {
   final List<Product> filteredProducts;
   final List<String> categories;
   final String selectedCategory;
+  final List<String> selectedCategories;
   final String searchQuery;
   final String? errorMessage;
 
@@ -26,6 +28,7 @@ class CatalogState extends Equatable {
     List<Product>? filteredProducts,
     List<String>? categories,
     String? selectedCategory,
+    List<String>? selectedCategories,
     String? searchQuery,
     String? errorMessage,
     bool clearError = false,
@@ -36,6 +39,7 @@ class CatalogState extends Equatable {
       filteredProducts: filteredProducts ?? this.filteredProducts,
       categories: categories ?? this.categories,
       selectedCategory: selectedCategory ?? this.selectedCategory,
+      selectedCategories: selectedCategories ?? this.selectedCategories,
       searchQuery: searchQuery ?? this.searchQuery,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -48,6 +52,7 @@ class CatalogState extends Equatable {
         filteredProducts,
         categories,
         selectedCategory,
+        selectedCategories,
         searchQuery,
         errorMessage,
       ];

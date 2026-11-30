@@ -2,6 +2,7 @@ interface FilterCategoryProps {
   readonly categories: string[]
   readonly selectedCategories: string[]
   readonly searchQuery: string
+  readonly loading?: boolean
   readonly onToggleCategory: (category: string) => void
   readonly onClearCategories: () => void
   readonly onSearchChange: (query: string) => void
@@ -11,6 +12,7 @@ export function FilterCategory({
   categories,
   selectedCategories,
   searchQuery,
+  loading = false,
   onToggleCategory,
   onClearCategories,
   onSearchChange,
@@ -68,30 +70,53 @@ export function FilterCategory({
           </button>
         </div>
 
-        <ul className="category-checklist" aria-label="Categorías de servicio">
-          {categories.map((category) => {
-            const isChecked = selectedCategories.includes(category)
-            return (
-              <li key={category} className="category-checklist-item">
-                <label
-                  className={
-                    isChecked
-                      ? 'category-checkbox-label checked'
-                      : 'category-checkbox-label'
-                  }
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => onToggleCategory(category)}
-                    className="category-checkbox-input"
+        {loading && categories.length === 0 ? (
+          <ul
+            className="category-checklist"
+            aria-label="Cargando categorías de servicio"
+            data-testid="category-skeleton"
+          >
+            {[0, 1, 2, 3].map((idx) => (
+              <li key={idx} className="category-checklist-item">
+                <div className="category-checkbox-label">
+                  <span
+                    className="skeleton-block"
+                    style={{ width: '1rem', height: '1rem', minWidth: '1rem' }}
                   />
-                  <span className="category-checkbox-text">{category}</span>
-                </label>
+                  <span
+                    className="skeleton-block"
+                    style={{ width: `${65 + (idx % 3) * 10}%`, height: '0.9rem' }}
+                  />
+                </div>
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        ) : (
+          <ul className="category-checklist" aria-label="Categorías de servicio">
+            {categories.map((category) => {
+              const isChecked = selectedCategories.includes(category)
+              return (
+                <li key={category} className="category-checklist-item">
+                  <label
+                    className={
+                      isChecked
+                        ? 'category-checkbox-label checked'
+                        : 'category-checkbox-label'
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => onToggleCategory(category)}
+                      className="category-checkbox-input"
+                    />
+                    <span className="category-checkbox-text">{category}</span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
     </section>
   )

@@ -64,8 +64,8 @@ class HistorialServiceTest {
     void consultaFiltradaYMapeada() {
         Transaccion tx = transaccion(101, "150.00");
         Page<Transaccion> pagina = new PageImpl<>(List.of(tx), PageRequest.of(0, 10), 1);
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                eq(7L), eq(EstadoTransaccion.EXITOSA), any(Pageable.class))).thenReturn(pagina);
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                eq(7L), any(Pageable.class))).thenReturn(pagina);
         when(catalogoRepository.findByIdProducto(101)).thenReturn(Optional.of(
                 CatProductoDocument.builder().idProducto(101).producto("Telcel $150").build()));
 
@@ -89,14 +89,14 @@ class HistorialServiceTest {
     @Test
     @DisplayName("Solicita al repositorio la página y tamaño pedidos")
     void paginacionEnviadaAlRepositorio() {
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                any(), any(), any(Pageable.class))).thenReturn(Page.empty());
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                any(), any(Pageable.class))).thenReturn(Page.empty());
 
         service.obtenerComprasExitosas(7L, 2, 25);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(transaccionRepository).findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                eq(7L), eq(EstadoTransaccion.EXITOSA), captor.capture());
+        verify(transaccionRepository).findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                eq(7L), captor.capture());
         assertEquals(2, captor.getValue().getPageNumber());
         assertEquals(25, captor.getValue().getPageSize());
     }
@@ -104,8 +104,8 @@ class HistorialServiceTest {
     @Test
     @DisplayName("Un usuario sin compras recibe una lista vacía")
     void sinCompras() {
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                any(), any(), any(Pageable.class))).thenReturn(Page.empty());
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                any(), any(Pageable.class))).thenReturn(Page.empty());
 
         HistorialPaginaResponse resp = service.obtenerComprasExitosas(99L, 0, 10);
 
@@ -119,8 +119,8 @@ class HistorialServiceTest {
     void catalogoUnaVezPorProducto() {
         Page<Transaccion> pagina = new PageImpl<>(
                 List.of(transaccion(101, "10.00"), transaccion(101, "20.00"), transaccion(202, "30.00")));
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                any(), any(), any(Pageable.class))).thenReturn(pagina);
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                any(), any(Pageable.class))).thenReturn(pagina);
         when(catalogoRepository.findByIdProducto(101)).thenReturn(Optional.of(
                 CatProductoDocument.builder().producto("Producto A").build()));
         when(catalogoRepository.findByIdProducto(202)).thenReturn(Optional.empty());
@@ -136,8 +136,8 @@ class HistorialServiceTest {
     @Test
     @DisplayName("Un producto con nombre en blanco usa la descripción por defecto")
     void nombreEnBlanco() {
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(transaccion(5, "1.00"))));
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(transaccion(5, "1.00"))));
         when(catalogoRepository.findByIdProducto(5)).thenReturn(Optional.of(
                 CatProductoDocument.builder().producto("  ").build()));
 

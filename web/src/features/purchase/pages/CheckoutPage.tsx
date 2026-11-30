@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner'
 import { formatCurrency, formatDateTime } from '../../../shared/utils/formatters'
 import { useCatalog } from '../../catalog/hooks/useCatalog'
 import type { CatalogProduct } from '../../catalog/services/catalogService'
+import { profileService } from '../../profile/services/profileService'
 import { CheckoutSummary } from '../components/CheckoutSummary'
 import { PinModal } from '../components/PinModal'
 import { ResultStatusBadge } from '../components/ResultStatusBadge'
@@ -38,16 +39,61 @@ export function CheckoutPage() {
   const defaultPrice = product ? Number.parseFloat(product.precio) : 0
   const isFixedPrice = !Number.isNaN(defaultPrice) && defaultPrice > 0
 
-  const [numeroCuenta, setNumeroCuenta] = useState('9080512384')
+  const [numeroCuenta, setNumeroCuenta] = useState('9080123456789012')
   const [referencia, setReferencia] = useState('')
   const [customMonto, setCustomMonto] = useState(
     isFixedPrice ? defaultPrice.toFixed(2) : '100.00',
   )
   const [formError, setFormError] = useState<string | null>(null)
+  const [invalidField, setInvalidField] = useState<
+    'numeroCuenta' | 'referencia' | 'monto' | null
+  >(null)
   const [pinModalOpen, setPinModalOpen] = useState(false)
 
+  useEffect(() => {
+    let active = true
+    void profileService
+      .getAuthenticatedProfile()
+      .then((profile) => {
+        if (!active || !profile?.cuentas?.length) {
+          return
+        }
+        const activeAcc =
+          profile.cuentas.find((c) => c.activa || c.estatus === 'ACTIVA') ??
+          profile.cuentas[0]
+        if (activeAcc?.numeroCuenta) {
+          setNumeroCuenta(activeAcc.numeroCuenta.trim())
+        }
+      })
+      .catch(() => {
+        // Conserva el número de cuenta predeterminado si no hay respuesta
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   if (catalogLoading && !product) {
-    return <LoadingSpinner label="Cargando información del producto..." />
+    return (
+      <div className="checkout-page" aria-busy="true" data-testid="checkout-skeleton">
+        <div className="checkout-layout">
+          <div className="checkout-form">
+            <div className="checkout-brick">
+              <span className="skeleton-block" style={{ width: '45%', height: '1.1rem', marginBottom: '0.75rem' }} />
+              <span className="skeleton-block" style={{ width: '100%', height: '2.5rem' }} />
+            </div>
+            <div className="checkout-brick">
+              <span className="skeleton-block" style={{ width: '55%', height: '1.1rem', marginBottom: '0.75rem' }} />
+              <span className="skeleton-block" style={{ width: '100%', height: '2.5rem' }} />
+            </div>
+          </div>
+          <div className="checkout-summary checkout-summary-ticket" style={{ padding: '1.5rem' }}>
+            <span className="skeleton-block" style={{ width: '60%', height: '1.25rem', marginBottom: '1rem' }} />
+            <span className="skeleton-block" style={{ width: '100%', height: '3.5rem' }} />
+          </div>
+        </div>
+      </div>
+    )
   }
 
   if (!product) {
@@ -70,17 +116,21 @@ export function CheckoutPage() {
     }
     if (!CUENTA_REGEX.test(numeroCuenta.trim())) {
       setFormError('El número de cuenta debe tener entre 10 y 20 dígitos.')
+      setInvalidField('numeroCuenta')
       return
     }
     if (referencia.trim().length < 4) {
       setFormError('Ingrese una referencia o número telefónico válido.')
+      setInvalidField('referencia')
       return
     }
     if (Number.isNaN(effectiveMonto) || effectiveMonto <= 0) {
       setFormError('El monto a pagar debe ser mayor a $0.00.')
+      setInvalidField('monto')
       return
     }
     setFormError(null)
+    setInvalidField(null)
     setPinModalOpen(true)
   }
 
@@ -254,9 +304,15 @@ export function CheckoutPage() {
                 id="checkout-cuenta"
                 type="text"
                 inputMode="numeric"
+                maxLength={20}
                 value={numeroCuenta}
-                onChange={(e) => setNumeroCuenta(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => {
+                  setNumeroCuenta(e.target.value.replace(/\D/g, ''))
+                  if (invalidField === 'numeroCuenta') setInvalidField(null)
+                }}
                 disabled={isBusy}
+                aria-invalid={invalidField === 'numeroCuenta'}
+                className={invalidField === 'numeroCuenta' ? 'input-error' : undefined}
                 required
               />
               <span className="field-helper-text">
@@ -282,10 +338,17 @@ export function CheckoutPage() {
               <input
                 id="checkout-referencia"
                 type="text"
+                inputMode="numeric"
+                maxLength={30}
                 value={referencia}
-                onChange={(e) => setReferencia(e.target.value)}
+                onChange={(e) => {
+                  setReferencia(e.target.value.replace(/\D/g, ''))
+                  if (invalidField === 'referencia') setInvalidField(null)
+                }}
                 placeholder="Ej. 5512345678"
                 disabled={isBusy}
+                aria-invalid={invalidField === 'referencia'}
+                className={invalidField === 'referencia' ? 'input-error' : undefined}
                 required
               />
               <span className="field-helper-text">
@@ -298,12 +361,16 @@ export function CheckoutPage() {
                 <label htmlFor="checkout-monto">Monto a pagar (MXN)</label>
                 <input
                   id="checkout-monto"
-                  type="number"
-                  step="0.01"
-                  min="1"
+                  type="text"
+                  inputMode="decimal"
                   value={customMonto}
-                  onChange={(e) => setCustomMonto(e.target.value)}
+                  onChange={(e) => {
+                    setCustomMonto(e.target.value.replace(/[^0-9.]/g, ''))
+                    if (invalidField === 'monto') setInvalidField(null)
+                  }}
                   disabled={isBusy}
+                  aria-invalid={invalidField === 'monto'}
+                  className={invalidField === 'monto' ? 'input-error' : undefined}
                   required
                 />
               </div>

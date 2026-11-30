@@ -35,6 +35,7 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
       final List<Product> filtered = _filterProducts(
         products: products,
         category: state.selectedCategory,
+        selectedCategories: state.selectedCategories,
         query: state.searchQuery,
       );
       emit(
@@ -54,14 +55,33 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
     CatalogCategorySelectedEvent event,
     Emitter<CatalogState> emit,
   ) {
+    List<String> updatedCategories;
+    String primaryCategory;
+
+    if (event.category == 'TODAS') {
+      updatedCategories = const <String>[];
+      primaryCategory = 'TODAS';
+    } else if (state.selectedCategories.contains(event.category)) {
+      updatedCategories = state.selectedCategories
+          .where((String c) => c != event.category)
+          .toList();
+      primaryCategory =
+          updatedCategories.isEmpty ? 'TODAS' : updatedCategories.first;
+    } else {
+      updatedCategories = <String>[...state.selectedCategories, event.category];
+      primaryCategory = event.category;
+    }
+
     final List<Product> filtered = _filterProducts(
       products: state.products,
-      category: event.category,
+      category: primaryCategory,
+      selectedCategories: updatedCategories,
       query: state.searchQuery,
     );
     emit(
       state.copyWith(
-        selectedCategory: event.category,
+        selectedCategory: primaryCategory,
+        selectedCategories: updatedCategories,
         filteredProducts: filtered,
       ),
     );
@@ -74,6 +94,7 @@ class CatalogBloc extends Bloc<CatalogEvent, CatalogState> {
     final List<Product> filtered = _filterProducts(
       products: state.products,
       category: state.selectedCategory,
+      selectedCategories: state.selectedCategories,
       query: event.query,
     );
     emit(

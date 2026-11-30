@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/validators/form_validators.dart';
 
 class PinInputWidget extends StatelessWidget {
@@ -18,6 +19,10 @@ class PinInputWidget extends StatelessWidget {
       controller: controller,
       obscureText: true,
       keyboardType: TextInputType.number,
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(6),
+      ],
       maxLength: 6,
       enabled: enabled,
       decoration: const InputDecoration(

@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/validators/form_validators.dart';
+import '../../../auth/data/datasources/auth_remote_data_source.dart';
+import '../../../auth/data/models/client_profile_model.dart';
+import '../../../auth/domain/entities/client_profile.dart';
 import '../../../catalog/domain/entities/product.dart';
 import '../../domain/entities/transaction_result.dart';
 import '../bloc/purchase_bloc.dart';
@@ -26,7 +32,7 @@ class CheckoutPage extends StatefulWidget {
 class _CheckoutPageState extends State<CheckoutPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _accountController =
-      TextEditingController(text: '9080512384');
+      TextEditingController(text: '9080123456789012');
   final TextEditingController _referenceController = TextEditingController();
   late final TextEditingController _amountController;
   final TextEditingController _pinController = TextEditingController();
@@ -39,6 +45,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
           ? widget.product.precio.toStringAsFixed(2)
           : '100.00',
     );
+    _loadAuthenticatedClientAccount();
+  }
+
+  Future<void> _loadAuthenticatedClientAccount() async {
+    if (!sl.isRegistered<AuthRemoteDataSource>()) {
+      return;
+    }
+    try {
+      final ClientProfileModel? profile =
+          await sl<AuthRemoteDataSource>().fetchCurrentProfile();
+      final ClientAccountSummary? activeAccount = profile?.activeAccount;
+      if (mounted &&
+          activeAccount != null &&
+          activeAccount.numeroCuenta.trim().isNotEmpty) {
+        setState(() {
+          _accountController.text = activeAccount.numeroCuenta.trim();
+        });
+      }
+    } catch (_) {
+      // Mantiene la cuenta por defecto si la consulta falla o en entorno de pruebas
+    }
   }
 
   @override
@@ -70,8 +97,59 @@ class _CheckoutPageState extends State<CheckoutPage> {
         );
   }
 
+  String _formatMaskedAccount(String raw) {
+    final String clean = raw.trim();
+    if (clean.length >= 4) {
+      return '•••• ${clean.substring(clean.length - 4)}';
+    }
+    return clean.isEmpty ? '—' : clean;
+  }
+
+  Widget _buildBrickCard({
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const Divider(height: 20, color: AppColors.borderSubtle),
+          ...children,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final double effectiveMonto = widget.product.isFixedPrice
+        ? widget.product.precio
+        : (double.tryParse(_amountController.text) ?? 0);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Confirmar Compra')),
       body: BlocConsumer<PurchaseBloc, PurchaseState>(
@@ -83,87 +161,315 @@ class _CheckoutPageState extends State<CheckoutPage> {
         },
         builder: (BuildContext context, PurchaseState state) {
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    widget.product.producto,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (state.status == PurchaseFlowStatus.verifying)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        'Verificando resultado de la transacción...',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'AUTORIZACIÓN BANCARIA',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Complete la referencia y autorice con su PIN.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: AppColors.primaryBorder,
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.lock_outline,
+                                  size: 14,
+                                  color: AppColors.primary,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Cifrado',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  if (state.errorMessage != null)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      color: Colors.red.shade50,
-                      child: Text(
-                        state.errorMessage!,
-                        style: TextStyle(color: Colors.red.shade800),
-                      ),
-                    ),
-                  TextFormField(
-                    key: const Key('checkout_account_field'),
-                    controller: _accountController,
-                    keyboardType: TextInputType.number,
-                    enabled: !state.isBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Número de cuenta',
-                    ),
-                    validator: FormValidators.validateAccount,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    key: const Key('checkout_reference_field'),
-                    controller: _referenceController,
-                    enabled: !state.isBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Referencia o teléfono',
-                    ),
-                    validator: FormValidators.validateReference,
-                  ),
-                  const SizedBox(height: 12),
-                  if (!widget.product.isFixedPrice)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextFormField(
-                        key: const Key('checkout_amount_field'),
-                        controller: _amountController,
-                        keyboardType: TextInputType.number,
-                        enabled: !state.isBusy,
-                        decoration: const InputDecoration(
-                          labelText: 'Monto a pagar (MXN)',
+                      const SizedBox(height: 14),
+                      if (state.status == PurchaseFlowStatus.verifying)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.primaryBorder),
+                          ),
+                          child: const Text(
+                            'Verificando resultado de la transacción...',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      if (state.errorMessage != null)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerSoft,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.dangerBorder),
+                          ),
+                          child: Text(
+                            state.errorMessage!,
+                            style: const TextStyle(
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Container(
+                              color: AppColors.navyDark,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  const Text(
+                                    'DETALLE DEL CARGO',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.4,
+                                      color: AppColors.primaryBorder,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    widget.product.producto,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                children: <Widget>[
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: <Widget>[
+                                      const Text(
+                                        'Servicio:',
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                      Text(
+                                        widget.product.servicio,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: <Widget>[
+                                      const Text(
+                                        'Cuenta de cargo:',
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                      Text(
+                                        _formatMaskedAccount(
+                                          _accountController.text,
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: <Widget>[
+                                      const Text(
+                                        'Total a pagar:',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        '\$${effectiveMonto.toStringAsFixed(2)} MXN',
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  PinInputWidget(
-                    controller: _pinController,
-                    enabled: !state.isBusy,
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              _buildBrickCard(
+                                title: 'Medio de Pago',
+                                subtitle:
+                                    'Cuenta bancaria de donde se realizará el cargo directo.',
+                                children: <Widget>[
+                                  TextFormField(
+                                    key: const Key('checkout_account_field'),
+                                    controller: _accountController,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: <TextInputFormatter>[
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    enabled: !state.isBusy,
+                                    onChanged: (_) => setState(() {}),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Número de cuenta',
+                                    ),
+                                    validator: FormValidators.validateAccount,
+                                  ),
+                                ],
+                              ),
+                              _buildBrickCard(
+                                title: 'Datos del Servicio a Pagar',
+                                subtitle:
+                                    'Destinatario o referencia para aplicar el servicio.',
+                                children: <Widget>[
+                                  TextFormField(
+                                    key: const Key('checkout_reference_field'),
+                                    controller: _referenceController,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: <TextInputFormatter>[
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(30),
+                                    ],
+                                    enabled: !state.isBusy,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Referencia o teléfono',
+                                    ),
+                                    validator: FormValidators.validateReference,
+                                  ),
+                                  if (!widget.product.isFixedPrice) ...<Widget>[
+                                    const SizedBox(height: 12),
+                                    TextFormField(
+                                      key: const Key('checkout_amount_field'),
+                                      controller: _amountController,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                      inputFormatters: <TextInputFormatter>[
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp(r'[0-9.]'),
+                                        ),
+                                      ],
+                                      enabled: !state.isBusy,
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Monto a pagar (MXN)',
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              _buildBrickCard(
+                                title: 'Firma Transaccional',
+                                subtitle:
+                                    'Ingrese su PIN de seguridad de 4 a 6 dígitos para autorizar.',
+                                children: <Widget>[
+                                  PinInputWidget(
+                                    controller: _pinController,
+                                    enabled: !state.isBusy,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              AntiDoubleClickButton(
+                                key: const Key('checkout_submit_button'),
+                                label: 'Confirmar y Pagar',
+                                busyLabel:
+                                    state.status == PurchaseFlowStatus.verifying
+                                        ? 'Verificando resultado...'
+                                        : 'Procesando...',
+                                isBusy: state.isBusy,
+                                onPressed: _submitPurchase,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  AntiDoubleClickButton(
-                    key: const Key('checkout_submit_button'),
-                    label: 'Confirmar y Pagar',
-                    busyLabel: state.status == PurchaseFlowStatus.verifying
-                        ? 'Verificando resultado...'
-                        : 'Procesando...',
-                    isBusy: state.isBusy,
-                    onPressed: _submitPurchase,
-                  ),
-                ],
+                ),
               ),
             ),
           );

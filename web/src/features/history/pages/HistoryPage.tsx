@@ -1,6 +1,6 @@
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner'
 import { HistoryItemDetail } from '../components/HistoryItemDetail'
+import { HistorySkeleton } from '../components/HistorySkeleton'
 import { HistoryTable } from '../components/HistoryTable'
 import { useHistory } from '../hooks/useHistory'
 
@@ -22,8 +22,8 @@ export function HistoryPage() {
     <div className="history-page">
       <div className="page-header">
         <div>
-          <h1>Historial de Compras Exitosas</h1>
-          <p>Operaciones confirmadas ({totalElements} registros).</p>
+          <h1>Historial de Compras</h1>
+          <p>Todos sus tickets registrados ({totalElements} registros).</p>
         </div>
         <button
           type="button"
@@ -39,7 +39,7 @@ export function HistoryPage() {
       <ErrorAlert message={error} />
 
       {loading ? (
-        <LoadingSpinner label="Cargando historial de compras..." />
+        <HistorySkeleton />
       ) : (
         <>
           <HistoryTable items={items} onSelectItem={setSelectedItem} />

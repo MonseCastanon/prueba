@@ -11,19 +11,23 @@ export function LoginForm({ loading, onSubmit }: LoginFormProps) {
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [invalidField, setInvalidField] = useState<'correo' | 'password' | null>(null)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const cleanEmail = correo.trim()
     if (!EMAIL_PATTERN.test(cleanEmail)) {
       setValidationError('Ingrese un correo electrónico válido.')
+      setInvalidField('correo')
       return
     }
     if (password.length < 4) {
       setValidationError('La contraseña es obligatoria.')
+      setInvalidField('password')
       return
     }
     setValidationError(null)
+    setInvalidField(null)
     await onSubmit(cleanEmail, password)
   }
 
@@ -40,10 +44,15 @@ export function LoginForm({ loading, onSubmit }: LoginFormProps) {
           id="login-correo"
           type="email"
           value={correo}
-          onChange={(e) => setCorreo(e.target.value)}
+          onChange={(e) => {
+            setCorreo(e.target.value)
+            if (invalidField === 'correo') setInvalidField(null)
+          }}
           placeholder="usuario@empresa.com"
           autoComplete="email"
           disabled={loading}
+          aria-invalid={invalidField === 'correo'}
+          className={invalidField === 'correo' ? 'input-error' : undefined}
           required
         />
       </div>
@@ -53,10 +62,15 @@ export function LoginForm({ loading, onSubmit }: LoginFormProps) {
           id="login-password"
           type="password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            if (invalidField === 'password') setInvalidField(null)
+          }}
           placeholder="••••••••"
           autoComplete="current-password"
           disabled={loading}
+          aria-invalid={invalidField === 'password'}
+          className={invalidField === 'password' ? 'input-error' : undefined}
           required
         />
       </div>

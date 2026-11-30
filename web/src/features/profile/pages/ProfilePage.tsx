@@ -1,7 +1,7 @@
 import { ErrorAlert } from '../../../shared/components/ErrorAlert'
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner'
 import { ProfileEditForm } from '../components/ProfileEditForm'
 import { ProfileReadOnlyCard } from '../components/ProfileReadOnlyCard'
+import { ProfileSkeleton } from '../components/ProfileSkeleton'
 import { useProfile } from '../hooks/useProfile'
 
 export function ProfilePage() {
@@ -11,7 +11,6 @@ export function ProfilePage() {
     saving,
     error,
     successMessage,
-    refreshProfile,
     saveProfile,
   } = useProfile()
 
@@ -26,18 +25,6 @@ export function ProfilePage() {
             datos laborales.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshProfile()}
-          disabled={loading || saving}
-          aria-busy={loading}
-          className="btn-secondary"
-        >
-          <span className="material-symbols-outlined profile-btn-icon" aria-hidden="true">
-            refresh
-          </span>
-          <span>Actualizar datos</span>
-        </button>
       </div>
 
       <ErrorAlert message={error} />
@@ -52,7 +39,7 @@ export function ProfilePage() {
       )}
 
       {loading && !profile ? (
-        <LoadingSpinner label="Consultando información oficial del titular..." />
+        <ProfileSkeleton />
       ) : profile ? (
         <div className="profile-two-column-layout">
           <ProfileReadOnlyCard profile={profile} />

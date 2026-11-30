@@ -102,6 +102,21 @@ public class AuthServiceImpl implements AuthService {
         sesionService.invalidar(HashUtil.sha256Hex(authorizationHeader.substring(BEARER.length())));
     }
 
+    @Override
+    public void enviarCodigoVerificacionRegistro(String correo) {
+        String correoNorm = correo == null ? "" : correo.trim().toLowerCase();
+        if (usuarioRepository.findByCorreo(correoNorm).isPresent()) {
+            throw new com.proyecto.servicios.exception.DuplicateResourceException(
+                    "Ya existe un usuario registrado con el correo: " + correoNorm);
+        }
+        dosFactoresService.enviarCodigoVerificacionCorreo(correoNorm);
+    }
+
+    @Override
+    public void validarCodigoVerificacionRegistro(String correo, String codigo) {
+        dosFactoresService.validarCodigoVerificacionCorreo(correo, codigo);
+    }
+
     private Usuario autenticar(String correo, String password) {
         Usuario usuario = usuarioRepository.findByCorreo(correo.toLowerCase().trim())
                 .orElseThrow(() -> new InvalidCredentialsException("Credenciales inválidas"));
