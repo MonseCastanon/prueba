@@ -18,9 +18,14 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -36,10 +41,20 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
     private static final Path ARCHIVO_RESPALDO_LOCAL = Path.of("ultimo-otp.html");
     private static final Path ARCHIVO_ENV = Path.of(".env");
 
+    private static final String REMITENTE_DEFAULT = "no-reply@ecommerce.local";
+    private static final String SMTP_HOST_BREVO = "smtp-relay.brevo.com";
+    private static final int SMTP_PORT_BREVO = 587;
+    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+    private static final String PREFIJO_API_KEY_BREVO = "xkeysib-";
+
     private final JavaMailSender mailSender;
-    private final String remitente;
+    private String remitente;
+    private String brevoApiKey;
     private final boolean fallbackLocal;
     private final Configuration freemarker;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     public OtpCorreoServiceImpl(JavaMailSender mailSender, String remitente) {
         this(mailSender, remitente, false);
@@ -52,7 +67,7 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
             @Value("${mail.fallback-local:true}") boolean fallbackLocal) {
         this.mailSender = normalizarSender(mailSender);
         this.remitente = (remitente == null || remitente.isBlank())
-                ? "no-reply@ecommerce.local"
+                ? REMITENTE_DEFAULT
                 : remitente.trim();
         this.fallbackLocal = fallbackLocal;
         this.freemarker = crearConfiguracion();
@@ -78,6 +93,12 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
         sincronizarCredencialesDesdeEnv();
         String remitenteEfectivo = resolverRemitente();
         String destinatarioEfectivo = destinatario != null ? destinatario.trim() : "";
+        String apiKey = resolverBrevoApiKey();
+
+        if (apiKey != null) {
+            enviarPorBrevoApi(apiKey, remitenteEfectivo, destinatarioEfectivo, html);
+            return;
+        }
 
         try {
             MimeMessage mensaje = mailSender.createMimeMessage();
@@ -91,25 +112,98 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
             log.info("Correo OTP enviado exitosamente a {}", destinatarioEfectivo);
         } catch (MessagingException | MailException e) {
             String causa = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
-            if (fallbackLocal && respaldarCorreoLocal(
-                    html + "\n<!-- Destinatario: " + destinatarioEfectivo
-                            + " | Emisor SMTP: " + remitenteEfectivo
-                            + " | SMTP_ERROR: " + e.getClass().getSimpleName() + " - " + causa + " -->")) {
-                log.warn("Servidor SMTP no disponible para {} ({}: {}). Se utilizó buzón local ultimo-otp.html",
-                        remitenteEfectivo, e.getClass().getSimpleName(), causa);
-                return;
-            }
-            throw new ExternalServiceException(MENSAJE_ERROR, e, ESTADO_BAD_GATEWAY);
+            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), causa, e);
         }
     }
 
+    private void enviarPorBrevoApi(String apiKey, String remitenteEfectivo, String destinatarioEfectivo, String html) {
+        try {
+            String payload = construirPayloadBrevo(remitenteEfectivo, destinatarioEfectivo, html);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BREVO_API_URL))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("accept", "application/json")
+                    .header("content-type", "application/json")
+                    .header("api-key", apiKey)
+                    .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                respaldarCorreoLocal(html + "\n<!-- Destinatario: " + destinatarioEfectivo + " | BREVO_API: ENVIADO_OK -->");
+                log.info("Correo OTP enviado exitosamente vía Brevo API a {}", destinatarioEfectivo);
+                return;
+            }
+            String detalle = "HTTP " + response.statusCode() + " - " + response.body();
+            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, "BrevoApiError", detalle,
+                    new ExternalServiceException(MENSAJE_ERROR, ESTADO_BAD_GATEWAY));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
+        } catch (IOException e) {
+            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
+        }
+    }
+
+    private void manejarFalloEnvio(String html, String destinatarioEfectivo, String remitenteEfectivo,
+                                   String tipoError, String causa, Throwable origen) {
+        if (fallbackLocal && respaldarCorreoLocal(
+                html + "\n<!-- Destinatario: " + destinatarioEfectivo
+                        + " | Emisor: " + remitenteEfectivo
+                        + " | ERROR: " + tipoError + " - " + causa + " -->")) {
+            log.warn("Servicio de correo Brevo no disponible para {} ({}: {}). Se utilizó buzón local ultimo-otp.html",
+                    remitenteEfectivo, tipoError, causa);
+            return;
+        }
+        if (origen instanceof ExternalServiceException ext) {
+            throw ext;
+        }
+        throw new ExternalServiceException(MENSAJE_ERROR, origen, ESTADO_BAD_GATEWAY);
+    }
+
+    private static String construirPayloadBrevo(String from, String to, String html) {
+        return "{"
+                + "\"sender\":{\"name\":\"Verificación Ecommerce\",\"email\":\"" + escaparJson(from) + "\"},"
+                + "\"to\":[{\"email\":\"" + escaparJson(to) + "\"}],"
+                + "\"subject\":\"" + escaparJson(ASUNTO) + "\","
+                + "\"htmlContent\":\"" + escaparJson(html) + "\""
+                + "}";
+    }
+
+    private static String escaparJson(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+                .replace("\t", "\\t");
+    }
+
+    private String resolverBrevoApiKey() {
+        if (brevoApiKey != null && !brevoApiKey.isBlank()) {
+            return brevoApiKey.trim();
+        }
+        if (mailSender instanceof JavaMailSenderImpl impl
+                && impl.getPassword() != null
+                && impl.getPassword().trim().startsWith(PREFIJO_API_KEY_BREVO)) {
+            return impl.getPassword().trim();
+        }
+        return null;
+    }
+
     private String resolverRemitente() {
+        if (remitente != null && !remitente.isBlank() && !REMITENTE_DEFAULT.equalsIgnoreCase(remitente)) {
+            return remitente.trim();
+        }
         if (mailSender instanceof JavaMailSenderImpl impl
                 && impl.getUsername() != null
                 && !impl.getUsername().isBlank()) {
             return impl.getUsername().trim();
         }
-        return remitente;
+        return remitente != null && !remitente.isBlank() ? remitente.trim() : REMITENTE_DEFAULT;
     }
 
     private void sincronizarCredencialesDesdeEnv() {
@@ -119,22 +213,15 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
         try {
             List<String> lineas = Files.readAllLines(ARCHIVO_ENV, StandardCharsets.UTF_8);
             for (String linea : lineas) {
-                String limpia = linea.trim();
-                if (limpia.startsWith("MAIL_USERNAME=")) {
-                    String user = limpia.substring("MAIL_USERNAME=".length()).trim();
-                    if (!user.isEmpty()) {
-                        impl.setUsername(user);
-                    }
-                } else if (limpia.startsWith("MAIL_PASSWORD=")) {
-                    String pass = limpia.substring("MAIL_PASSWORD=".length()).replace(" ", "").trim();
-                    if (!pass.isEmpty()) {
-                        impl.setPassword(pass);
-                    }
-                }
+                aplicarVariableEnv(impl, linea.trim());
             }
-            if (impl.getHost() == null || impl.getHost().isBlank() || "localhost".equalsIgnoreCase(impl.getHost())) {
-                impl.setHost("smtp.gmail.com");
-                impl.setPort(587);
+            if (impl.getHost() == null || impl.getHost().isBlank()
+                    || "localhost".equalsIgnoreCase(impl.getHost())
+                    || "smtp.gmail.com".equalsIgnoreCase(impl.getHost())) {
+                impl.setHost(SMTP_HOST_BREVO);
+                if (impl.getPort() <= 0) {
+                    impl.setPort(SMTP_PORT_BREVO);
+                }
             }
             Properties props = impl.getJavaMailProperties();
             props.put("mail.smtp.auth", "true");
@@ -144,6 +231,49 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
             props.put("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3");
         } catch (IOException ignored) {
             // Si no se puede leer .env, mantiene la configuración inyectada por Spring
+        }
+    }
+
+    private void aplicarVariableEnv(JavaMailSenderImpl impl, String limpia) {
+        if (limpia.startsWith("MAIL_HOST=")) {
+            String host = limpia.substring("MAIL_HOST=".length()).trim();
+            if (!host.isEmpty()) {
+                impl.setHost(host);
+            }
+        } else if (limpia.startsWith("MAIL_PORT=")) {
+            String portStr = limpia.substring("MAIL_PORT=".length()).trim();
+            try {
+                impl.setPort(Integer.parseInt(portStr));
+            } catch (NumberFormatException ignored) {
+                // Mantiene el puerto actual si no es numérico
+            }
+        } else if (limpia.startsWith("MAIL_USERNAME=")) {
+            String user = limpia.substring("MAIL_USERNAME=".length()).trim();
+            if (!user.isEmpty()) {
+                impl.setUsername(user);
+            }
+        } else if (limpia.startsWith("MAIL_PASSWORD=")) {
+            String pass = limpia.substring("MAIL_PASSWORD=".length()).replace(" ", "").trim();
+            if (!pass.isEmpty()) {
+                if (impl.getPassword() == null || impl.getPassword().isBlank()) {
+                    impl.setPassword(pass);
+                }
+                if (pass.startsWith(PREFIJO_API_KEY_BREVO)
+                        && (impl.getPassword() == null || impl.getPassword().isBlank()
+                        || impl.getPassword().startsWith(PREFIJO_API_KEY_BREVO))) {
+                    this.brevoApiKey = pass;
+                }
+            }
+        } else if (limpia.startsWith("BREVO_API_KEY=")) {
+            String key = limpia.substring("BREVO_API_KEY=".length()).replace(" ", "").trim();
+            if (!key.isEmpty()) {
+                this.brevoApiKey = key;
+            }
+        } else if (limpia.startsWith("MAIL_FROM=")) {
+            String from = limpia.substring("MAIL_FROM=".length()).trim();
+            if (!from.isEmpty()) {
+                this.remitente = from;
+            }
         }
     }
 
