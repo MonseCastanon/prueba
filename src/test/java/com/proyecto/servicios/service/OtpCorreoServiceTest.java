@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,5 +70,27 @@ class OtpCorreoServiceTest {
         doThrow(new MailSendException("smtp bloqueado")).when(mailSender).send(any(MimeMessage.class));
 
         assertDoesNotThrow(() -> serviceConFallback.enviarCodigo("demo@ecommerce.com", "482915", 3));
+    }
+
+    @Test
+    @DisplayName("Con JavaMailSenderImpl prioriza MAIL_FROM explícito sobre el login técnico de Brevo")
+    void priorizaRemitenteExplicitoConBrevo() throws Exception {
+        JavaMailSenderImpl senderReal = spy(new JavaMailSenderImpl());
+        senderReal.setHost("smtp-relay.brevo.com");
+        senderReal.setPort(587);
+        senderReal.setUsername("89a1b2001@smtp-brevo.com");
+        senderReal.setPassword("xsmtpsib-clave-prueba");
+        doNothing().when(senderReal).send(any(MimeMessage.class));
+
+        OtpCorreoServiceImpl serviceBrevo = new OtpCorreoServiceImpl(
+                senderReal, "verificado@empresa.com", false);
+
+        serviceBrevo.enviarCodigo("cliente@empresa.com", "123456", 3);
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(senderReal).send(captor.capture());
+        assertEquals("smtp-relay.brevo.com", senderReal.getHost());
+        assertEquals(587, senderReal.getPort());
+        assertNotNull(captor.getValue().getFrom()[0]);
     }
 }

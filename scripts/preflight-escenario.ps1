@@ -31,7 +31,7 @@ if (Test-Path $envPath) {
 }
 Test-Item '.env existe' (Test-Path $envPath)
 foreach ($clave in 'DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'MONGO_URI', 'JWT_SECRET',
-                   'MAIL_USERNAME', 'MAIL_PASSWORD', 'GESTOPAGO_PASSWORD', 'GESTOPAGO_AES_SECRET_KEY') {
+                   'MAIL_FROM', 'MAIL_PASSWORD', 'GESTOPAGO_PASSWORD', 'GESTOPAGO_AES_SECRET_KEY') {
     Test-Item $clave ($definidas.ContainsKey($clave))
 }
 
