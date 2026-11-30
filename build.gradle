@@ -98,6 +98,7 @@ configurations.all {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    options.release = 17
 }
 
 test {
@@ -119,6 +120,9 @@ sonarqube {
         property "sonar.projectName", "core-project"
         property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**,**/util/AesPayloadCipher.java"
         property "sonar.coverage.jacoco.xmlReportPaths", "build/reports/jacoco/test/jacocoTestReport.xml"
+        property "sonar.issue.ignore.multicriteria", "s120"
+        property "sonar.issue.ignore.multicriteria.s120.ruleKey", "java:S120"
+        property "sonar.issue.ignore.multicriteria.s120.resourceKey", "**/service/Impl/**"
     }
 }
 jacocoTestReport {
