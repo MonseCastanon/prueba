@@ -5,7 +5,7 @@ import com.proyecto.servicios.exception.InvalidPaymentException;
 
 import java.math.BigDecimal;
 
-public sealed interface ReglaMonto {
+public sealed interface ReglaMonto permits ReglaMonto.PrecioFijo, ReglaMonto.MontoLibre {
 
     record PrecioFijo(BigDecimal valor) implements ReglaMonto { }
 
@@ -15,20 +15,20 @@ public sealed interface ReglaMonto {
         if (p == null || p.getTipoFront() == null) {
             throw new InvalidPaymentException("Producto inválido o tipoFront no definido");
         }
-        return switch (p.getTipoFront()) {
-            case 1 -> {
-                if (p.getPrecio() == null || p.getPrecio().isBlank()) {
-                    throw new InvalidPaymentException("El producto no posee precio configurado en el catálogo");
-                }
-                try {
-                    yield new PrecioFijo(new BigDecimal(p.getPrecio().trim()));
-                } catch (NumberFormatException e) {
-                    throw new InvalidPaymentException("El precio en catálogo tiene formato numérico inválido");
-                }
+        Integer tipo = p.getTipoFront();
+        if (tipo == 1) {
+            if (p.getPrecio() == null || p.getPrecio().isBlank()) {
+                throw new InvalidPaymentException("El producto no posee precio configurado en el catálogo");
             }
-            case 2 -> new MontoLibre(limites.minimo(), limites.maximoPorOperacion());
-            default -> throw new InvalidPaymentException("Tipo de producto no soportado para este canal (tipoFront=" + p.getTipoFront() + ")");
-        };
+            try {
+                return new PrecioFijo(new BigDecimal(p.getPrecio().trim()));
+            } catch (NumberFormatException e) {
+                throw new InvalidPaymentException("El precio en catálogo tiene formato numérico inválido");
+            }
+        } else if (tipo == 2) {
+            return new MontoLibre(limites.minimo(), limites.maximoPorOperacion());
+        } else {
+            throw new InvalidPaymentException("Tipo de producto no soportado para este canal (tipoFront=" + tipo + ")");
+        }
     }
 }
-

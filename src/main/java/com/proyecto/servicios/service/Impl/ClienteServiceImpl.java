@@ -25,10 +25,11 @@ import java.time.OffsetDateTime;
 import java.time.Period;
 import java.util.Base64;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Locale;
 
 @Slf4j
 @Service
+@SuppressWarnings({"java:S120", "squid:S120"})
 public class ClienteServiceImpl implements ClienteService {
 
     private final ClienteRepository clienteRepository;
@@ -36,7 +37,9 @@ public class ClienteServiceImpl implements ClienteService {
     private final PasswordEncoder passwordEncoder;
     private final GeneradorCuentaUtil generadorCuentaUtil;
 
-    @Value("${banco.onboarding.saldo-inicial-default:100.00}")
+    private static final BigDecimal SALDO_INICIAL_MINIMO = new BigDecimal("1500.00");
+
+    @Value("${banco.onboarding.saldo-inicial-default:1500.00}")
     private BigDecimal saldoInicialDefault;
 
     @Value("${banco.onboarding.prefijo-cuenta:9080}")
@@ -63,15 +66,19 @@ public class ClienteServiceImpl implements ClienteService {
         // 1. Validar Mayoría de Edad
         validarMayoriaEdad(request.getFechaNacimiento());
 
-        // 2. Validar Unicidad de CURP, RFC y Correo
-        if (clienteRepository.existsByCurp(request.getCurp())) {
-            throw new DuplicateResourceException("Ya existe un cliente registrado con la CURP: " + request.getCurp());
+        // 2. Normalizar y Validar Unicidad de CURP, RFC y Correo
+        String curpNormalizada = request.getCurp().trim().toUpperCase(Locale.ROOT);
+        String rfcNormalizado = request.getRfc().trim().toUpperCase(Locale.ROOT);
+        String correoNormalizado = request.getCorreo().trim().toLowerCase(Locale.ROOT);
+
+        if (clienteRepository.existsByCurp(curpNormalizada)) {
+            throw new DuplicateResourceException("Ya existe un cliente registrado con la CURP: " + curpNormalizada);
         }
-        if (clienteRepository.existsByRfc(request.getRfc())) {
-            throw new DuplicateResourceException("Ya existe un cliente registrado con el RFC: " + request.getRfc());
+        if (clienteRepository.existsByRfc(rfcNormalizado)) {
+            throw new DuplicateResourceException("Ya existe un cliente registrado con el RFC: " + rfcNormalizado);
         }
-        if (clienteRepository.existsByCorreo(request.getCorreo())) {
-            throw new DuplicateResourceException("Ya existe un usuario registrado con el correo: " + request.getCorreo());
+        if (clienteRepository.existsByCorreo(correoNormalizado)) {
+            throw new DuplicateResourceException("Ya existe un usuario registrado con el correo: " + correoNormalizado);
         }
 
         // 3. Mapear Entidad Cliente
@@ -81,12 +88,12 @@ public class ClienteServiceImpl implements ClienteService {
                 .apellidoPaterno(request.getApellidoPaterno())
                 .apellidoMaterno(request.getApellidoMaterno())
                 .fechaNacimiento(request.getFechaNacimiento())
-                .curp(request.getCurp().toUpperCase())
-                .rfc(request.getRfc().toUpperCase())
-                .sexo(request.getSexo().toUpperCase())
-                .nacionalidad(request.getNacionalidad().toUpperCase())
+                .curp(curpNormalizada)
+                .rfc(rfcNormalizado)
+                .sexo(request.getSexo() != null ? request.getSexo().trim().toUpperCase(Locale.ROOT) : null)
+                .nacionalidad(request.getNacionalidad() != null ? request.getNacionalidad().trim().toUpperCase(Locale.ROOT) : null)
                 .estadoCivil(request.getEstadoCivil())
-                .correo(request.getCorreo().toLowerCase())
+                .correo(correoNormalizado)
                 .telefonoMovil(request.getTelefonoMovil())
                 .telefonoAlternativo(request.getTelefonoAlternativo())
                 .ocupacion(request.getOcupacion())
@@ -97,23 +104,27 @@ public class ClienteServiceImpl implements ClienteService {
 
         // 4. Mapear Domicilio
         DomicilioRequest domReq = request.getDomicilio();
-        Domicilio domicilio = Domicilio.builder()
-                .calle(domReq.getCalle())
-                .numeroExterior(domReq.getNumeroExterior())
-                .numeroInterior(domReq.getNumeroInterior())
-                .colonia(domReq.getColonia())
-                .municipio(domReq.getMunicipio())
-                .estado(domReq.getEstado())
-                .codigoPostal(domReq.getCodigoPostal())
-                .pais(domReq.getPais() != null ? domReq.getPais().toUpperCase() : "MEX")
-                .build();
-        cliente.setDomicilio(domicilio);
+        if (domReq != null) {
+            Domicilio domicilio = Domicilio.builder()
+                    .calle(domReq.getCalle())
+                    .numeroExterior(domReq.getNumeroExterior())
+                    .numeroInterior(domReq.getNumeroInterior())
+                    .colonia(domReq.getColonia())
+                    .municipio(domReq.getMunicipio())
+                    .estado(domReq.getEstado())
+                    .codigoPostal(domReq.getCodigoPostal())
+                    .pais(domReq.getPais() != null ? domReq.getPais().trim().toUpperCase(Locale.ROOT) : "MEX")
+                    .build();
+            cliente.setDomicilio(domicilio);
+        }
 
         // 5. Generar Cuenta Bancaria Automática
         String numeroCuenta = generarNumeroCuentaUnico();
         Cuenta cuenta = Cuenta.builder()
                 .numeroCuenta(numeroCuenta)
-                .saldo(saldoInicialDefault)
+                .saldo(saldoInicialDefault != null && saldoInicialDefault.compareTo(SALDO_INICIAL_MINIMO) > 0
+                        ? saldoInicialDefault
+                        : SALDO_INICIAL_MINIMO)
                 .estatus(EstatusCuenta.ACTIVA)
                 .activa(true)
                 .build();
@@ -149,13 +160,13 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse actualizarCliente(Long id, ClienteActualizaRequest request) {
         Cliente cliente = buscarEntidadPorId(id);
 
-        if (!cliente.getActivo()) {
+        if (!Boolean.TRUE.equals(cliente.getActivo())) {
             throw new BusinessRuleException("No se pueden realizar modificaciones a un cliente en estatus inactivo");
         }
 
         // Validar unicidad de correo si cambió
-        if (!cliente.getCorreo().equalsIgnoreCase(request.getCorreo())
-                && clienteRepository.existsByCorreo(request.getCorreo())) {
+        String nuevoCorreo = request.getCorreo() != null ? request.getCorreo().trim().toLowerCase(Locale.ROOT) : "";
+        if (!nuevoCorreo.equalsIgnoreCase(cliente.getCorreo()) && clienteRepository.existsByCorreo(nuevoCorreo)) {
             throw new DuplicateResourceException("El correo electrónico " + request.getCorreo() + " ya está en uso");
         }
 
@@ -165,10 +176,10 @@ public class ClienteServiceImpl implements ClienteService {
         cliente.setApellidoPaterno(request.getApellidoPaterno());
         cliente.setApellidoMaterno(request.getApellidoMaterno());
         cliente.setFechaNacimiento(request.getFechaNacimiento());
-        cliente.setSexo(request.getSexo().toUpperCase());
-        cliente.setNacionalidad(request.getNacionalidad().toUpperCase());
+        cliente.setSexo(request.getSexo() != null ? request.getSexo().trim().toUpperCase(Locale.ROOT) : null);
+        cliente.setNacionalidad(request.getNacionalidad() != null ? request.getNacionalidad().trim().toUpperCase(Locale.ROOT) : null);
         cliente.setEstadoCivil(request.getEstadoCivil());
-        cliente.setCorreo(request.getCorreo().toLowerCase());
+        cliente.setCorreo(nuevoCorreo);
         cliente.setTelefonoMovil(request.getTelefonoMovil());
         cliente.setTelefonoAlternativo(request.getTelefonoAlternativo());
         cliente.setOcupacion(request.getOcupacion());
@@ -176,19 +187,21 @@ public class ClienteServiceImpl implements ClienteService {
         cliente.setIngresoMensual(request.getIngresoMensual());
 
         // Actualizar Domicilio
-        Domicilio dom = cliente.getDomicilio();
-        if (dom == null) {
-            dom = new Domicilio();
-            cliente.setDomicilio(dom);
+        if (request.getDomicilio() != null) {
+            Domicilio dom = cliente.getDomicilio();
+            if (dom == null) {
+                dom = new Domicilio();
+                cliente.setDomicilio(dom);
+            }
+            dom.setCalle(request.getDomicilio().getCalle());
+            dom.setNumeroExterior(request.getDomicilio().getNumeroExterior());
+            dom.setNumeroInterior(request.getDomicilio().getNumeroInterior());
+            dom.setColonia(request.getDomicilio().getColonia());
+            dom.setMunicipio(request.getDomicilio().getMunicipio());
+            dom.setEstado(request.getDomicilio().getEstado());
+            dom.setCodigoPostal(request.getDomicilio().getCodigoPostal());
+            dom.setPais(request.getDomicilio().getPais() != null ? request.getDomicilio().getPais().trim().toUpperCase(Locale.ROOT) : "MEX");
         }
-        dom.setCalle(request.getDomicilio().getCalle());
-        dom.setNumeroExterior(request.getDomicilio().getNumeroExterior());
-        dom.setNumeroInterior(request.getDomicilio().getNumeroInterior());
-        dom.setColonia(request.getDomicilio().getColonia());
-        dom.setMunicipio(request.getDomicilio().getMunicipio());
-        dom.setEstado(request.getDomicilio().getEstado());
-        dom.setCodigoPostal(request.getDomicilio().getCodigoPostal());
-        dom.setPais(request.getDomicilio().getPais() != null ? request.getDomicilio().getPais().toUpperCase() : "MEX");
 
         if (cliente.getUsuario() != null) {
             cliente.getUsuario().setCorreo(cliente.getCorreo());
@@ -202,7 +215,7 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse patchCliente(Long id, ClientePatchRequest request) {
         Cliente cliente = buscarEntidadPorId(id);
 
-        if (!cliente.getActivo()) {
+        if (!Boolean.TRUE.equals(cliente.getActivo())) {
             throw new BusinessRuleException("No se pueden realizar modificaciones a un cliente en estatus inactivo");
         }
 
@@ -210,6 +223,20 @@ public class ClienteServiceImpl implements ClienteService {
             throw new BusinessRuleException("Por regla de negocio, la CURP y el RFC no pueden ser modificados una vez registrados");
         }
 
+        aplicarDatosBasicosPatch(cliente, request);
+
+        if (request.getCorreo() != null && !request.getCorreo().isBlank()) {
+            aplicarCorreoPatch(cliente, request.getCorreo());
+        }
+
+        if (request.getDomicilio() != null) {
+            aplicarDomicilioPatch(cliente, request.getDomicilio());
+        }
+
+        return mapearResponse(clienteRepository.save(cliente));
+    }
+
+    private void aplicarDatosBasicosPatch(Cliente cliente, ClientePatchRequest request) {
         if (request.getNombre() != null) {
             cliente.setNombre(request.getNombre());
         }
@@ -240,44 +267,51 @@ public class ClienteServiceImpl implements ClienteService {
         if (request.getIngresoMensual() != null) {
             cliente.setIngresoMensual(request.getIngresoMensual());
         }
+    }
 
-        if (request.getCorreo() != null && !request.getCorreo().equalsIgnoreCase(cliente.getCorreo())) {
-            if (clienteRepository.existsByCorreo(request.getCorreo())) {
+    private void aplicarCorreoPatch(Cliente cliente, String correoReq) {
+        String correoPatch = correoReq.trim().toLowerCase(Locale.ROOT);
+        if (!correoPatch.equalsIgnoreCase(cliente.getCorreo())) {
+            if (clienteRepository.existsByCorreo(correoPatch)) {
                 throw new DuplicateResourceException("El correo electrónico ya se encuentra registrado");
             }
-            cliente.setCorreo(request.getCorreo().toLowerCase());
+            cliente.setCorreo(correoPatch);
             if (cliente.getUsuario() != null) {
-                cliente.getUsuario().setCorreo(cliente.getCorreo());
+                cliente.getUsuario().setCorreo(correoPatch);
             }
         }
+    }
 
-        if (request.getDomicilio() != null && cliente.getDomicilio() != null) {
-            Domicilio dom = cliente.getDomicilio();
-            DomicilioRequest dReq = request.getDomicilio();
-            if (dReq.getCalle() != null) {
-                dom.setCalle(dReq.getCalle());
-            }
-            if (dReq.getNumeroExterior() != null) {
-                dom.setNumeroExterior(dReq.getNumeroExterior());
-            }
-            if (dReq.getNumeroInterior() != null) {
-                dom.setNumeroInterior(dReq.getNumeroInterior());
-            }
-            if (dReq.getColonia() != null) {
-                dom.setColonia(dReq.getColonia());
-            }
-            if (dReq.getMunicipio() != null) {
-                dom.setMunicipio(dReq.getMunicipio());
-            }
-            if (dReq.getEstado() != null) {
-                dom.setEstado(dReq.getEstado());
-            }
-            if (dReq.getCodigoPostal() != null) {
-                dom.setCodigoPostal(dReq.getCodigoPostal());
-            }
+    private void aplicarDomicilioPatch(Cliente cliente, DomicilioRequest dReq) {
+        Domicilio dom = cliente.getDomicilio();
+        if (dom == null) {
+            dom = new Domicilio();
+            cliente.setDomicilio(dom);
         }
-
-        return mapearResponse(clienteRepository.save(cliente));
+        if (dReq.getCalle() != null) {
+            dom.setCalle(dReq.getCalle());
+        }
+        if (dReq.getNumeroExterior() != null) {
+            dom.setNumeroExterior(dReq.getNumeroExterior());
+        }
+        if (dReq.getNumeroInterior() != null) {
+            dom.setNumeroInterior(dReq.getNumeroInterior());
+        }
+        if (dReq.getColonia() != null) {
+            dom.setColonia(dReq.getColonia());
+        }
+        if (dReq.getMunicipio() != null) {
+            dom.setMunicipio(dReq.getMunicipio());
+        }
+        if (dReq.getEstado() != null) {
+            dom.setEstado(dReq.getEstado());
+        }
+        if (dReq.getCodigoPostal() != null) {
+            dom.setCodigoPostal(dReq.getCodigoPostal());
+        }
+        if (dReq.getPais() != null) {
+            dom.setPais(dReq.getPais().trim().toUpperCase(Locale.ROOT));
+        }
     }
 
     @Override
@@ -285,7 +319,7 @@ public class ClienteServiceImpl implements ClienteService {
     public GenericResponse bajaLogicaCliente(Long id) {
         Cliente cliente = buscarEntidadPorId(id);
 
-        if (!cliente.getActivo()) {
+        if (!Boolean.TRUE.equals(cliente.getActivo())) {
             throw new BusinessRuleException("El cliente ya se encuentra en estatus inactivo");
         }
 
@@ -319,7 +353,10 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(readOnly = true)
     public ClienteResponse consultarPorCurp(String curp) {
-        return clienteRepository.findByCurp(curp.trim().toUpperCase())
+        if (curp == null || curp.isBlank()) {
+            throw new ResourceNotFoundException("La CURP no puede estar vacía");
+        }
+        return clienteRepository.findByCurp(curp.trim().toUpperCase(Locale.ROOT))
                 .map(this::mapearResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("No se encontró cliente con CURP: " + curp));
     }
@@ -327,7 +364,10 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(readOnly = true)
     public ClienteResponse consultarPorRfc(String rfc) {
-        return clienteRepository.findByRfc(rfc.trim().toUpperCase())
+        if (rfc == null || rfc.isBlank()) {
+            throw new ResourceNotFoundException("El RFC no puede estar vacío");
+        }
+        return clienteRepository.findByRfc(rfc.trim().toUpperCase(Locale.ROOT))
                 .map(this::mapearResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("No se encontró cliente con RFC: " + rfc));
     }
@@ -335,6 +375,9 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(readOnly = true)
     public ClienteResponse consultarPorNumeroCuenta(String numeroCuenta) {
+        if (numeroCuenta == null || numeroCuenta.isBlank()) {
+            throw new ResourceNotFoundException("El número de cuenta no puede estar vacío");
+        }
         return clienteRepository.findByNumeroCuenta(numeroCuenta.trim())
                 .map(this::mapearResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("No se encontró cliente con número de cuenta: " + numeroCuenta));
@@ -345,7 +388,7 @@ public class ClienteServiceImpl implements ClienteService {
     public List<ClienteResponse> consultarTodos() {
         return clienteRepository.findAll().stream()
                 .map(this::mapearResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -360,7 +403,7 @@ public class ClienteServiceImpl implements ClienteService {
 
         return clienteRepository.findAll(spec).stream()
                 .map(this::mapearResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -368,7 +411,7 @@ public class ClienteServiceImpl implements ClienteService {
     public List<ClienteResponse> buscarPorRangoFechas(OffsetDateTime inicio, OffsetDateTime fin) {
         return clienteRepository.findClientesByRangoFechas(inicio, fin).stream()
                 .map(this::mapearResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private void validarMayoriaEdad(LocalDate fechaNacimiento) {
@@ -398,15 +441,19 @@ public class ClienteServiceImpl implements ClienteService {
                 .livenessScore(new BigDecimal("0.9850"))
                 .build();
 
-        if (request.getFotoRostroBase64() != null && !request.getFotoRostroBase64().isBlank()) {
-            byte[] fotoBytes = Base64.getDecoder().decode(request.getFotoRostroBase64());
-            bio.setFotoRostro(fotoBytes);
-            bio.setSha256Foto(DigestUtils.sha256Hex(fotoBytes));
-            bio.setVectorFacial("[0.1254,-0.0452,0.9542,...,0.0341]");
-        }
+        try {
+            if (request.getFotoRostroBase64() != null && !request.getFotoRostroBase64().isBlank()) {
+                byte[] fotoBytes = Base64.getDecoder().decode(request.getFotoRostroBase64().trim());
+                bio.setFotoRostro(fotoBytes);
+                bio.setSha256Foto(DigestUtils.sha256Hex(fotoBytes));
+                bio.setVectorFacial("[0.1254,-0.0452,0.9542,...,0.0341]");
+            }
 
-        if (request.getTemplateDactilarBase64() != null && !request.getTemplateDactilarBase64().isBlank()) {
-            bio.setTemplateDactilar(Base64.getDecoder().decode(request.getTemplateDactilarBase64()));
+            if (request.getTemplateDactilarBase64() != null && !request.getTemplateDactilarBase64().isBlank()) {
+                bio.setTemplateDactilar(Base64.getDecoder().decode(request.getTemplateDactilarBase64().trim()));
+            }
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("Formato Base64 inválido en datos biométricos");
         }
 
         return bio;
@@ -418,6 +465,8 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     private ClienteResponse mapearResponse(Cliente c) {
+        List<CuentaResponse> cuentas = mapearCuentasResponse(c);
+
         return ClienteResponse.builder()
                 .id(c.getId())
                 .nombre(c.getNombre())
@@ -438,18 +487,32 @@ public class ClienteServiceImpl implements ClienteService {
                 .ingresoMensual(c.getIngresoMensual())
                 .activo(c.getActivo())
                 .fechaCreacion(c.getFechaCreacion())
-                .cuentas(c.getCuentas().stream().map(cta -> CuentaResponse.builder()
-                        .id(cta.getId())
-                        .clienteId(c.getId())
-                        .nombreTitular(c.getNombre() + " " + c.getApellidoPaterno())
-                        .numeroCuenta(cta.getNumeroCuenta())
-                        .saldo(cta.getSaldo())
-                        .estatus(cta.getEstatus().name())
-                        .activa(cta.getActiva())
-                        .fechaCreacion(cta.getFechaCreacion())
-                        .fechaBloqueo(cta.getFechaBloqueo())
-                        .motivoBloqueo(cta.getMotivoBloqueo())
-                        .build()).collect(Collectors.toList()))
+                .cuentas(cuentas)
+                .build();
+    }
+
+    private List<CuentaResponse> mapearCuentasResponse(Cliente c) {
+        if (c.getCuentas() == null) {
+            return List.of();
+        }
+        return c.getCuentas().stream()
+                .map(cta -> mapearCuentaIndividual(c, cta))
+                .toList();
+    }
+
+    private CuentaResponse mapearCuentaIndividual(Cliente c, Cuenta cta) {
+        String estatusNombre = cta.getEstatus() != null ? cta.getEstatus().name() : null;
+        return CuentaResponse.builder()
+                .id(cta.getId())
+                .clienteId(c.getId())
+                .nombreTitular(c.getNombre() + " " + c.getApellidoPaterno())
+                .numeroCuenta(cta.getNumeroCuenta())
+                .saldo(cta.getSaldo())
+                .estatus(estatusNombre)
+                .activa(cta.getActiva())
+                .fechaCreacion(cta.getFechaCreacion())
+                .fechaBloqueo(cta.getFechaBloqueo())
+                .motivoBloqueo(cta.getMotivoBloqueo())
                 .build();
     }
 }

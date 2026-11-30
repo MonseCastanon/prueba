@@ -6,6 +6,7 @@ import com.proyecto.servicios.entity.mongo.CatProductoDocument;
 import com.proyecto.servicios.enums.CatProductoRespuestaEnum;
 import com.proyecto.servicios.model.gestopago.CatProductoResponse;
 import com.proyecto.servicios.model.gestopago.xml.CatProductXmlDto;
+import com.proyecto.servicios.model.gestopago.xml.ProductItemXmlDto;
 import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
 import com.proyecto.servicios.service.CatProductoService;
 import com.proyecto.servicios.service.GestoPagoTokenService;
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@SuppressWarnings({"java:S120", "squid:S120"})
 public class CatProductoServiceImpl implements CatProductoService {
 
     private static final Logger log = LoggerFactory.getLogger(CatProductoServiceImpl.class);
@@ -101,25 +103,14 @@ public class CatProductoServiceImpl implements CatProductoService {
             // 4. Mapear productos vigentes del XML y desactivar los que hayan salido del catálogo
             LocalDateTime now = LocalDateTime.now();
             Set<Integer> idsVigentes = xmlDto.getProductos().stream()
-                    .map(item -> item.getIdProducto())
+                    .filter(item -> item != null && item.getIdProducto() != null)
+                    .map(ProductItemXmlDto::getIdProducto)
                     .collect(Collectors.toSet());
 
-            List<CatProductoDocument> existentesActivos = mongoRepository.findByActivoTrue();
-            if (existentesActivos != null && !existentesActivos.isEmpty()) {
-                List<CatProductoDocument> dadosDeBaja = existentesActivos.stream()
-                        .filter(doc -> doc.getIdProducto() != null && !idsVigentes.contains(doc.getIdProducto()))
-                        .peek(doc -> {
-                            doc.setActivo(false);
-                            doc.setFechaActualizacion(now);
-                        })
-                        .toList();
-                if (!dadosDeBaja.isEmpty()) {
-                    mongoRepository.saveAll(dadosDeBaja);
-                    log.info("[SINCRONIZACIÓN] Se desactivaron {} productos ausentes del nuevo catálogo XML", dadosDeBaja.size());
-                }
-            }
+            desactivarProductosAusentes(idsVigentes, now);
 
             List<CatProductoDocument> documentos = xmlDto.getProductos().stream()
+                    .filter(item -> item != null && item.getIdProducto() != null)
                     .map(item -> CatProductoDocument.builder()
                             .id(String.valueOf(item.getIdProducto()))
                             .idProducto(item.getIdProducto())
@@ -143,6 +134,23 @@ public class CatProductoServiceImpl implements CatProductoService {
 
         } catch (Exception e) {
             log.error("[SINCRONIZACIÓN ERROR] Error en el proceso de sincronización con GP: {}", e.getMessage(), e);
+        }
+    }
+
+    private void desactivarProductosAusentes(Set<Integer> idsVigentes, LocalDateTime now) {
+        List<CatProductoDocument> existentesActivos = mongoRepository.findByActivoTrue();
+        if (existentesActivos != null && !existentesActivos.isEmpty()) {
+            List<CatProductoDocument> dadosDeBaja = existentesActivos.stream()
+                    .filter(doc -> doc.getIdProducto() != null && !idsVigentes.contains(doc.getIdProducto()))
+                    .toList();
+            if (!dadosDeBaja.isEmpty()) {
+                dadosDeBaja.forEach(doc -> {
+                    doc.setActivo(false);
+                    doc.setFechaActualizacion(now);
+                });
+                mongoRepository.saveAll(dadosDeBaja);
+                log.info("[SINCRONIZACIÓN] Se desactivaron {} productos ausentes del nuevo catálogo XML", dadosDeBaja.size());
+            }
         }
     }
 }

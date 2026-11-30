@@ -45,5 +45,31 @@ class AesPayloadCipherTest {
     void testDescifrarNulo() {
         assertThrows(IllegalArgumentException.class, () -> cipher.descifrarJson(null));
     }
+
+    @Test
+    @DisplayName("Constructor con valores nulos o vacíos genera claves seguras por defecto")
+    void testConstructorConValoresPorDefecto() {
+        AesPayloadCipher cipherDefault = new AesPayloadCipher(null, null);
+        String texto = "{\"mensaje\":\"prueba-fallback\"}";
+        String cifrado = cipherDefault.cifrarJson(texto);
+        assertNotNull(cifrado);
+        assertEquals(texto, cipherDefault.descifrarJson(cifrado));
+    }
+
+    @Test
+    @DisplayName("Descifrado de texto corrupto lanza BusinessRuleException")
+    void testDescifrarCorruptoLanzaBusinessRuleException() {
+        assertThrows(com.proyecto.servicios.exception.BusinessRuleException.class, () -> cipher.descifrarJson("invalid-base64-content!@#"));
+        assertThrows(com.proyecto.servicios.exception.BusinessRuleException.class, () -> cipher.descifrarJson("dGVzdA=="));
+    }
+
+    @Test
+    @DisplayName("Constructor con combinaciones de nulos y espacios en blanco")
+    void testConstructorCombinacionesBlancoYNulo() {
+        assertNotNull(new AesPayloadCipher("key", null));
+        assertNotNull(new AesPayloadCipher(null, "iv"));
+        assertNotNull(new AesPayloadCipher("   ", "   "));
+        assertNotNull(new AesPayloadCipher("key", "   "));
+    }
 }
 

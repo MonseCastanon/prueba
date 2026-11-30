@@ -1,7 +1,9 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proyecto.servicios.client.CodigosPostalesClient;
 import com.proyecto.servicios.client.MexicoGeografiaClient;
 import com.proyecto.servicios.entity.sf.CodigoPostalCatalogo;
 import com.proyecto.servicios.entity.sf.EstadoCatalogo;
@@ -15,15 +17,20 @@ import com.proyecto.servicios.repositorys.sf.PaisRepository;
 import com.proyecto.servicios.service.CatalogoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
+@SuppressWarnings({"java:S120", "squid:S120"})
 public class CatalogoServiceImpl implements CatalogoService {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogoServiceImpl.class);
@@ -33,6 +40,13 @@ public class CatalogoServiceImpl implements CatalogoService {
     private final CodigoPostalRepository codigoPostalRepository;
     private final MexicoGeografiaClient mexicoGeografiaClient;
     private final ObjectMapper objectMapper;
+
+    @Lazy
+    @Autowired
+    private CatalogoService self;
+
+    @Autowired(required = false)
+    private CodigosPostalesClient codigosPostalesClient;
 
     public CatalogoServiceImpl(PaisRepository paisRepository,
             EstadoRepository estadoRepository,
@@ -67,6 +81,9 @@ public class CatalogoServiceImpl implements CatalogoService {
                 throw new ResourceNotFoundException("No se pudieron procesar los estados desde el servicio externo");
             }
             return estados;
+        } catch (ResourceNotFoundException rnfe) {
+            log.warn("Fallo al procesar estados desde servicio externo: {}", rnfe.getMessage());
+            throw rnfe;
         } catch (Exception e) {
             log.error("Error al consumir API externa de estados de México: {}", e.getMessage());
             throw new ResourceNotFoundException("Error al consultar el catálogo externo de estados: " + e.getMessage());
@@ -88,6 +105,9 @@ public class CatalogoServiceImpl implements CatalogoService {
                 throw new ResourceNotFoundException("No se pudieron procesar los municipios desde el servicio externo");
             }
             return estadosMunicipios;
+        } catch (ResourceNotFoundException rnfe) {
+            log.warn("Fallo al procesar municipios desde servicio externo: {}", rnfe.getMessage());
+            throw rnfe;
         } catch (Exception e) {
             log.error("Error al consumir API externa de municipios de México: {}", e.getMessage());
             throw new ResourceNotFoundException("Error al consultar el catálogo externo de municipios: " + e.getMessage());
@@ -101,7 +121,8 @@ public class CatalogoServiceImpl implements CatalogoService {
         }
 
         String normalizedQuery = normalizar(estadoParam);
-        Map<String, List<String>> todosLosMunicipios = obtenerTodosLosMunicipios();
+        CatalogoService delegate = self != null ? self : this;
+        Map<String, List<String>> todosLosMunicipios = delegate.obtenerTodosLosMunicipios();
 
         // 1. Búsqueda directa por coincidencia de nombre exacto o normalizado
         for (Map.Entry<String, List<String>> entry : todosLosMunicipios.entrySet()) {
@@ -116,27 +137,9 @@ public class CatalogoServiceImpl implements CatalogoService {
         }
 
         // 2. Búsqueda por clave de entidad (ej. "09", "14") o abreviatura (ej. "CDMX", "JAL")
-        List<EstadoDto> estadosInfo = obtenerEstadosMexico();
-        for (EstadoDto estadoDto : estadosInfo) {
-            boolean matchesClaveEntidad = estadoDto.getClaveEntidad() != null && normalizar(estadoDto.getClaveEntidad()).equals(normalizedQuery);
-            boolean matchesClave = estadoDto.getClave() != null && normalizar(estadoDto.getClave()).replaceAll("\\.", "").equals(normalizedQuery.replaceAll("\\.", ""));
-            boolean matchesNombre = estadoDto.getNombre() != null && normalizar(estadoDto.getNombre()).equals(normalizedQuery);
-
-            if (matchesClaveEntidad || matchesClave || matchesNombre) {
-                String targetStateNormalized = normalizar(estadoDto.getNombre());
-                for (Map.Entry<String, List<String>> entry : todosLosMunicipios.entrySet()) {
-                    String stateKeyNormalized = normalizar(entry.getKey());
-                    if (stateKeyNormalized.equals(targetStateNormalized)
-                            || stateKeyNormalized.startsWith(targetStateNormalized)
-                            || targetStateNormalized.startsWith(stateKeyNormalized)) {
-                        return EstadoMunicipiosDto.builder()
-                                .estado(entry.getKey())
-                                .totalMunicipios(entry.getValue().size())
-                                .municipios(entry.getValue())
-                                .build();
-                    }
-                }
-            }
+        EstadoMunicipiosDto resultadoPorClave = buscarPorClaveOAbreviatura(delegate.obtenerEstadosMexico(), todosLosMunicipios, normalizedQuery);
+        if (resultadoPorClave != null) {
+            return resultadoPorClave;
         }
 
         // 3. Búsqueda flexible por contención de texto (ej. "Michoacan" en "Michoacán de Ocampo")
@@ -154,20 +157,97 @@ public class CatalogoServiceImpl implements CatalogoService {
         throw new ResourceNotFoundException("No se encontraron municipios para el estado: " + estadoParam);
     }
 
+    private EstadoMunicipiosDto buscarPorClaveOAbreviatura(List<EstadoDto> estadosInfo, Map<String, List<String>> todosLosMunicipios, String normalizedQuery) {
+        for (EstadoDto estadoDto : estadosInfo) {
+            String cveEnt = normalizar(estadoDto.getClaveEntidad());
+            String cve = normalizar(estadoDto.getClave()).replace(".", "");
+            String nom = normalizar(estadoDto.getNombre());
+
+            if (cveEnt.equals(normalizedQuery) || cve.equals(normalizedQuery.replace(".", "")) || nom.equals(normalizedQuery)) {
+                String targetStateNormalized = nom;
+                for (Map.Entry<String, List<String>> entry : todosLosMunicipios.entrySet()) {
+                    String stateKeyNormalized = normalizar(entry.getKey());
+                    if (stateKeyNormalized.equals(targetStateNormalized)
+                            || stateKeyNormalized.startsWith(targetStateNormalized)
+                            || targetStateNormalized.startsWith(stateKeyNormalized)) {
+                        return EstadoMunicipiosDto.builder()
+                                .estado(entry.getKey())
+                                .totalMunicipios(entry.getValue().size())
+                                .municipios(entry.getValue())
+                                .build();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<EstadoCatalogo> obtenerEstadosPorPais(String codigoPaisIso) {
-        return estadoRepository.findByPaisCodigoIsoAlfa3AndActivoTrue(codigoPaisIso.trim().toUpperCase());
+        if (codigoPaisIso == null || codigoPaisIso.isBlank()) {
+            throw new ResourceNotFoundException("El código de país no puede estar vacío");
+        }
+        return estadoRepository.findByPaisCodigoIsoAlfa3AndActivoTrue(codigoPaisIso.trim().toUpperCase(Locale.ROOT));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CodigoPostalCatalogo> obtenerInformacionPorCodigoPostal(String codigoPostal) {
+        if (codigoPostal == null || codigoPostal.isBlank()) {
+            throw new ResourceNotFoundException("El código postal no puede estar vacío");
+        }
         List<CodigoPostalCatalogo> list = codigoPostalRepository.findByCodigoPostalAndActivoTrue(codigoPostal.trim());
+        if (list.isEmpty()) {
+            list = consultarCodigoPostalExterno(codigoPostal.trim());
+        }
         if (list.isEmpty()) {
             throw new ResourceNotFoundException("No se encontró información para el código postal: " + codigoPostal);
         }
         return list;
+    }
+
+    private List<CodigoPostalCatalogo> consultarCodigoPostalExterno(String codigoPostal) {
+        if (codigosPostalesClient == null) {
+            return List.of();
+        }
+        try {
+            String raw = codigosPostalesClient.consultarCodigoPostalRaw(codigoPostal);
+            if (raw == null || raw.isBlank()) {
+                return List.of();
+            }
+            JsonNode root = objectMapper.readTree(raw);
+            String estado = root.path("estado").asText("").trim();
+            String municipio = root.path("municipio").asText("").trim();
+            if (estado.isEmpty() || municipio.isEmpty()) {
+                return List.of();
+            }
+            EstadoCatalogo estadoCat = EstadoCatalogo.builder().nombre(estado).build();
+            List<CodigoPostalCatalogo> resultado = new ArrayList<>();
+            JsonNode colonias = root.path("colonias");
+            if (colonias.isArray()) {
+                for (JsonNode c : colonias) {
+                    resultado.add(construirCp(estadoCat, codigoPostal, municipio, c.asText("").trim()));
+                }
+            }
+            if (resultado.isEmpty()) {
+                resultado.add(construirCp(estadoCat, codigoPostal, municipio, ""));
+            }
+            return resultado;
+        } catch (Exception e) {
+            log.warn("No fue posible consultar la API externa de códigos postales para {}: {}", codigoPostal, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private CodigoPostalCatalogo construirCp(EstadoCatalogo estado, String cp, String municipio, String colonia) {
+        return CodigoPostalCatalogo.builder()
+                .estado(estado)
+                .codigoPostal(cp)
+                .municipioAlcaldia(municipio)
+                .colonia(colonia)
+                .activo(true)
+                .build();
     }
 
     private String normalizar(String texto) {
@@ -175,6 +255,6 @@ public class CatalogoServiceImpl implements CatalogoService {
             return "";
         }
         String normalized = Normalizer.normalize(texto, Normalizer.Form.NFD);
-        return normalized.replaceAll("\\p{M}", "").toLowerCase().trim();
+        return normalized.replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim();
     }
 }

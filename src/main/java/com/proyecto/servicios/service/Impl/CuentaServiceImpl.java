@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -46,7 +45,7 @@ public class CuentaServiceImpl implements CuentaService {
         Cliente cliente = clienteRepository.findById(clienteId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado con ID: " + clienteId));
 
-        if (!cliente.getActivo()) {
+        if (!Boolean.TRUE.equals(cliente.getActivo())) {
             throw new BusinessRuleException("No se pueden aperturar cuentas para clientes en estatus inactivo");
         }
 
@@ -79,7 +78,7 @@ public class CuentaServiceImpl implements CuentaService {
     public List<CuentaResponse> consultarPorClienteId(Long clienteId) {
         return cuentaRepository.findByClienteId(clienteId).stream()
                 .map(this::mapearCuentaResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -87,7 +86,7 @@ public class CuentaServiceImpl implements CuentaService {
     public List<CuentaResponse> consultarPorEstatus(EstatusCuenta estatus) {
         return cuentaRepository.findByEstatus(estatus).stream()
                 .map(this::mapearCuentaResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -95,7 +94,7 @@ public class CuentaServiceImpl implements CuentaService {
     public List<CuentaResponse> consultarCuentasActivas() {
         return cuentaRepository.findByActivaTrue().stream()
                 .map(this::mapearCuentaResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -134,7 +133,7 @@ public class CuentaServiceImpl implements CuentaService {
         if (cuenta.getEstatus() != EstatusCuenta.BLOQUEADA) {
             throw new BusinessRuleException("La cuenta " + numeroCuenta + " no está bloqueada (Estatus: " + cuenta.getEstatus() + ")");
         }
-        if (!cuenta.getCliente().getActivo()) {
+        if (cuenta.getCliente() == null || !Boolean.TRUE.equals(cuenta.getCliente().getActivo())) {
             throw new BusinessRuleException("No se puede desbloquear una cuenta si el cliente titular se encuentra inactivo");
         }
 
@@ -168,6 +167,9 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private Cuenta buscarPorNumero(String numeroCuenta) {
+        if (numeroCuenta == null || numeroCuenta.isBlank()) {
+            throw new ResourceNotFoundException("El número de cuenta no puede estar vacío");
+        }
         return cuentaRepository.findByNumeroCuenta(numeroCuenta.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Cuenta bancaria no encontrada: " + numeroCuenta));
     }
@@ -181,13 +183,18 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     private CuentaResponse mapearCuentaResponse(Cuenta c) {
+        Long clienteId = c.getCliente() != null ? c.getCliente().getId() : null;
+        String titular = c.getCliente() != null
+                ? (c.getCliente().getNombre() + " " + c.getCliente().getApellidoPaterno())
+                : "";
+
         return CuentaResponse.builder()
                 .id(c.getId())
-                .clienteId(c.getCliente().getId())
-                .nombreTitular(c.getCliente().getNombre() + " " + c.getCliente().getApellidoPaterno())
+                .clienteId(clienteId)
+                .nombreTitular(titular)
                 .numeroCuenta(c.getNumeroCuenta())
                 .saldo(c.getSaldo())
-                .estatus(c.getEstatus().name())
+                .estatus(c.getEstatus() != null ? c.getEstatus().name() : null)
                 .activa(c.getActiva())
                 .fechaCreacion(c.getFechaCreacion())
                 .fechaBloqueo(c.getFechaBloqueo())

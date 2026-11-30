@@ -51,15 +51,6 @@ public record GestoPagoProperties(
             String codigoDispositivo,
             String password
     ) {
-        public Auth {
-            if (codigoDispositivo == null || codigoDispositivo.isBlank()) {
-                codigoDispositivo = "GPS83-TPV-17";
-            }
-            if (password == null || password.isBlank()) {
-                password = "defaultPassword123";
-            }
-        }
-
         @Override
         public String toString() {
             return "Auth[idDistribuidor=" + idDistribuidor + ", codigoDispositivo=" + codigoDispositivo + ", password=***]";

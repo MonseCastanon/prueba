@@ -77,5 +77,52 @@ class IdempotenciaServiceTest {
         assertThrows(DuplicateRequestException.class, () ->
                 idempotenciaService.validarYObtenerPrevia("DOC-12345678", null, hashOriginal));
     }
+
+    @Test
+    @DisplayName("IdDocumento nulo o vacío retorna Optional.empty()")
+    void testValidarPreviaIdDocumentoVacio() {
+        assertTrue(idempotenciaService.validarYObtenerPrevia(null, 1L, hashOriginal).isEmpty());
+        assertTrue(idempotenciaService.validarYObtenerPrevia("   ", 1L, hashOriginal).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Validar previa con cuentaId especificado busca por cuenta e idDocumento")
+    void testValidarPreviaConCuentaId() {
+        Transaccion txMock = Transaccion.builder()
+                .idDocumento("DOC-999")
+                .requestHash(hashOriginal)
+                .build();
+        when(transaccionRepository.findByCuentaIdAndIdDocumento(5L, "DOC-999")).thenReturn(Optional.of(txMock));
+
+        Optional<Transaccion> res = idempotenciaService.validarYObtenerPrevia("DOC-999", 5L, hashOriginal);
+        assertTrue(res.isPresent());
+    }
+
+    @Test
+    @DisplayName("Calcular hash con parámetros nulos")
+    void testCalcularHashParametrosNulos() {
+        String hash = idempotenciaService.calcularRequestHash(null, 1, 2, null, null);
+        assertNotNull(hash);
+        assertEquals(64, hash.length());
+    }
+
+    @Test
+    @DisplayName("Validar previa cuando no existe en repositorio retorna Optional.empty()")
+    void testValidarPreviaNoExisteEnBD() {
+        when(transaccionRepository.findByIdDocumento("DOC-NUEVO")).thenReturn(Optional.empty());
+        Optional<Transaccion> res = idempotenciaService.validarYObtenerPrevia("DOC-NUEVO", null, hashOriginal);
+        assertTrue(res.isEmpty());
+    }
+
+    @Test
+    @DisplayName("NoSuchAlgorithmException en calcularRequestHash")
+    void testCalcularHashNoSuchAlgorithm() {
+        try (org.mockito.MockedStatic<java.security.MessageDigest> mdMock = org.mockito.Mockito.mockStatic(java.security.MessageDigest.class)) {
+            mdMock.when(() -> java.security.MessageDigest.getInstance("SHA-256"))
+                    .thenThrow(new java.security.NoSuchAlgorithmException("No SHA-256"));
+            assertThrows(IllegalStateException.class, () ->
+                    idempotenciaService.calcularRequestHash("123", 1, 2, "REF", BigDecimal.TEN));
+        }
+    }
 }
 

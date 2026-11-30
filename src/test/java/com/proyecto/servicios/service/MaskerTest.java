@@ -20,11 +20,16 @@ class MaskerTest {
 
     @Test
     @DisplayName("Enmascaramiento de referencia: oculta prefijo dejando sólo los últimos 4 caracteres")
-    void testEnmascararReferencia() {
+    void testEnmascararReferencia() throws Exception {
         assertEquals("****5678", Masker.enmascararReferencia("5512345678"));
         assertEquals("****ABCD", Masker.enmascararReferencia("CONTRATO-ABCD"));
         assertEquals("****99", Masker.enmascararReferencia("99"));
         assertEquals("****", Masker.enmascararReferencia(null));
+        assertEquals("****", Masker.enmascararReferencia("   "));
+
+        var constructor = Masker.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        org.junit.jupiter.api.Assertions.assertNotNull(constructor.newInstance());
     }
 
     @Test

@@ -72,6 +72,36 @@ class GlobalExceptionHandlerTest {
         public void throwGeneric() {
             throw new RuntimeException("Error inesperado de base de datos o nulo");
         }
+
+        @GetMapping("/test/not-found")
+        public void throwNotFound() {
+            throw new ResourceNotFoundException("Recurso no existe");
+        }
+
+        @GetMapping("/test/duplicate-resource")
+        public void throwDuplicateResource() {
+            throw new DuplicateResourceException("Recurso duplicado");
+        }
+
+        @GetMapping("/test/business-rule")
+        public void throwBusinessRule() {
+            throw new BusinessRuleException("Regla rota");
+        }
+
+        @GetMapping("/test/account-blocked")
+        public void throwAccountBlocked() {
+            throw new AccountBlockedException("Cuenta bloqueada");
+        }
+
+        @GetMapping("/test/invalid-credentials")
+        public void throwInvalidCredentials() {
+            throw new InvalidCredentialsException("Credenciales no validas");
+        }
+
+        @GetMapping("/test/access-denied")
+        public void throwAccessDenied() {
+            throw new AccessDeniedException("Denegado");
+        }
     }
 
     @BeforeEach
@@ -165,6 +195,83 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.detalles.correlationId").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("ResourceNotFoundException -> HTTP 404 NOT FOUND")
+    void testResourceNotFound() throws Exception {
+        mockMvc.perform(get("/test/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    @DisplayName("DuplicateResourceException -> HTTP 409 CONFLICT")
+    void testDuplicateResource() throws Exception {
+        mockMvc.perform(get("/test/duplicate-resource"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    @DisplayName("BusinessRuleException -> HTTP 422 UNPROCESSABLE ENTITY")
+    void testBusinessRule() throws Exception {
+        mockMvc.perform(get("/test/business-rule"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422));
+    }
+
+    @Test
+    @DisplayName("AccountBlockedException -> HTTP 403 FORBIDDEN")
+    void testAccountBlocked() throws Exception {
+        mockMvc.perform(get("/test/account-blocked"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    @DisplayName("InvalidCredentialsException -> HTTP 401 UNAUTHORIZED")
+    void testInvalidCredentials() throws Exception {
+        mockMvc.perform(get("/test/invalid-credentials"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    @DisplayName("AccessDeniedException -> HTTP 403 FORBIDDEN")
+    void testAccessDenied() throws Exception {
+        mockMvc.perform(get("/test/access-denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    @DisplayName("HandlerMethodValidationException -> HTTP 400")
+    void testHandlerMethodValidation() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        org.springframework.web.method.annotation.HandlerMethodValidationException ex = org.mockito.Mockito.mock(org.springframework.web.method.annotation.HandlerMethodValidationException.class);
+        org.mockito.Mockito.when(ex.getMessage()).thenReturn("Validation error");
+        org.springframework.http.ResponseEntity<java.util.Map<String, Object>> resp = handler.handleHandlerMethodValidation(ex);
+        org.junit.jupiter.api.Assertions.assertEquals(400, resp.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("ConstraintViolationException -> HTTP 400")
+    void testConstraintViolation() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        jakarta.validation.ConstraintViolationException ex = new jakarta.validation.ConstraintViolationException("Violation", java.util.Collections.emptySet());
+        org.springframework.http.ResponseEntity<java.util.Map<String, Object>> resp = handler.handleConstraintViolation(ex);
+        org.junit.jupiter.api.Assertions.assertEquals(400, resp.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("HttpMessageNotReadableException -> HTTP 400")
+    void testNotReadable() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        org.springframework.http.converter.HttpMessageNotReadableException ex = org.mockito.Mockito.mock(org.springframework.http.converter.HttpMessageNotReadableException.class);
+        org.mockito.Mockito.when(ex.getMessage()).thenReturn("Malformed JSON");
+        org.springframework.http.ResponseEntity<java.util.Map<String, Object>> resp = handler.handleNotReadable(ex);
+        org.junit.jupiter.api.Assertions.assertEquals(400, resp.getStatusCode().value());
     }
 }
 

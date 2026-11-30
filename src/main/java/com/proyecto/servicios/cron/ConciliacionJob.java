@@ -35,9 +35,14 @@ public class ConciliacionJob {
                         hace62Segundos
                 );
 
-        if (!pendientes.isEmpty()) {
-            log.info("Job de conciliación encontró {} transacciones para conciliar con PuntoRed", pendientes.size());
-            for (Transaccion tx : pendientes) {
+        // Respetar el backoff programado en proximoIntentoEn
+        List<Transaccion> elegibles = pendientes.stream()
+                .filter(tx -> tx.getProximoIntentoEn() == null || !tx.getProximoIntentoEn().isAfter(ahora))
+                .toList();
+
+        if (!elegibles.isEmpty()) {
+            log.info("Job de conciliación encontró {} transacciones elegibles para conciliar con PuntoRed", elegibles.size());
+            for (Transaccion tx : elegibles) {
                 try {
                     conciliacionService.conciliarTransaccion(tx);
                 } catch (Exception e) {
@@ -56,4 +61,3 @@ public class ConciliacionJob {
         }
     }
 }
-

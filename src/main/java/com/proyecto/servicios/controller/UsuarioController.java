@@ -8,15 +8,13 @@ import com.proyecto.servicios.model.UsuarioRegistroRequest;
 import com.proyecto.servicios.model.UsuarioResponse;
 import com.proyecto.servicios.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -35,6 +33,7 @@ public class UsuarioController {
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Registrar nuevo usuario", description = "Crea una cuenta de acceso para un cliente existente asociando su credencial cifrada y rol")
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Usuario registrado exitosamente"),
@@ -48,6 +47,7 @@ public class UsuarioController {
     }
 
     @PostMapping(value = "/consulta", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERADOR')")
     @Operation(summary = "Búsqueda dinámica de usuarios exclusivamente por RFC y CURP", description = "Permite consultar usuarios mediante los únicos dos filtros de búsqueda autorizados: RFC y CURP del cliente vinculado")
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Consulta ejecutada exitosamente"),
@@ -61,6 +61,7 @@ public class UsuarioController {
     }
 
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Actualizar usuario", description = "Modifica los atributos autorizados de un usuario (correo, credencial cifrada, rol y estatus activo)")
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Usuario actualizado exitosamente"),
@@ -74,6 +75,7 @@ public class UsuarioController {
     }
 
     @PostMapping(value = "/baja", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Baja lógica de usuario (POST)", description = "Inhabilita la cuenta de acceso de un usuario registrando el motivo de la operación mediante método POST")
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Baja lógica aplicada exitosamente"),

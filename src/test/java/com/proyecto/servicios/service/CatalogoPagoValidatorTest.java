@@ -108,5 +108,86 @@ class CatalogoPagoValidatorTest {
         assertDoesNotThrow(() -> validator.validar(101, 5, "7501031311309"));
         assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, "BARCODE-XYZ"));
     }
+
+    @Test
+    @DisplayName("Falla si idProducto o idServicio son nulos")
+    void testIdProductoOServicioNulos() {
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(null, 5, "123"));
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, null, "123"));
+    }
+
+    @Test
+    @DisplayName("Falla si tipoFront es nulo")
+    void testTipoFrontNulo() {
+        productoActivo.setTipoFront(null);
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, "12345"));
+    }
+
+    @Test
+    @DisplayName("Falla si referencia es nula o vacía")
+    void testReferenciaVacia() {
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, null));
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, "   "));
+    }
+
+    @Test
+    @DisplayName("Validación con tipoReferencia nulo verifica longitud entre 3 y 100")
+    void testTipoReferenciaNulo() {
+        productoActivo.setTipoReferencia(null);
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        assertDoesNotThrow(() -> validator.validar(101, 5, "REF-VALIDA-123"));
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, "12")); // < 3
+    }
+
+    @Test
+    @DisplayName("Validación exitosa cuando tipoFront es 1 (recarga)")
+    void testTipoFront1Exitoso() {
+        productoActivo.setTipoFront(1);
+        productoActivo.setTipoReferencia("a");
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        CatProductoDocument res = validator.validar(101, 5, "5512345678");
+        assertNotNull(res);
+        assertEquals(1, res.getTipoFront());
+    }
+
+    @Test
+    @DisplayName("Validación con tipoReferencia en blanco o longitud mayor a 100")
+    void testTipoReferenciaEnBlancoYExcede100() {
+        productoActivo.setTipoReferencia("   ");
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        assertDoesNotThrow(() -> validator.validar(101, 5, "REF-VALIDA-123"));
+        String largo = "A".repeat(101);
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, largo));
+    }
+
+    @Test
+    @DisplayName("Validación con combinaciones de tipoReferencia (ab, bc, ac)")
+    void testTipoReferenciaCombinaciones() {
+        productoActivo.setTipoReferencia("ab");
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+        assertDoesNotThrow(() -> validator.validar(101, 5, "REF12345"));
+
+        productoActivo.setTipoReferencia("bc");
+        assertDoesNotThrow(() -> validator.validar(101, 5, "REF12345"));
+
+        productoActivo.setTipoReferencia("ac");
+        assertDoesNotThrow(() -> validator.validar(101, 5, "REF12345"));
+    }
+
+    @Test
+    @DisplayName("Validación alfanumérica rechaza caracteres no permitidos")
+    void testReferenciaAlfanumericaInvalida() {
+        productoActivo.setTipoReferencia("b");
+        when(mongoRepository.findByIdProducto(101)).thenReturn(Optional.of(productoActivo));
+
+        assertThrows(InvalidPaymentException.class, () -> validator.validar(101, 5, "REF$INVALIDA%"));
+    }
 }
 

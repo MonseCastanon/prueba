@@ -39,6 +39,18 @@ public class SecurityConfig {
     }
 
     @Bean
+    public org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource() {
+        org.springframework.web.cors.CorsConfiguration configuration = new org.springframework.web.cors.CorsConfiguration();
+        configuration.setAllowedOriginPatterns(java.util.List.of("http://localhost:*", "http://127.0.0.1:*", "http://10.0.2.2:*", "http://172.16.12.*"));
+        configuration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        configuration.setAllowedHeaders(java.util.List.of("*"));
+        configuration.setAllowCredentials(true);
+        org.springframework.web.cors.UrlBasedCorsConfigurationSource source = new org.springframework.web.cors.UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .csrf(AbstractHttpConfigurer::disable)
@@ -50,7 +62,10 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 // Endpoints Públicos
-                .requestMatchers("/auth/**").permitAll()
+                .requestMatchers("/auth/logout").authenticated()
+                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/forzar-cierre-sesion",
+                        "/auth/2fa/validar", "/auth/2fa/reenviar",
+                        "/auth/registro/correo/enviar-codigo", "/auth/registro/correo/validar-codigo").permitAll()
                 .requestMatchers(HttpMethod.POST, "/clientes").permitAll() // Onboarding inicial
                 .requestMatchers("/catalogos/**").permitAll() // Catálogos públicos
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

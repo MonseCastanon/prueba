@@ -75,7 +75,7 @@ class ConciliacionServiceImplTest {
 
         conciliacionService.conciliarTransaccion(transaccionIncierta);
 
-        verify(pagoTxService, times(1)).confirmarExitosa(eq(transaccionIncierta.getId()), eq("AUT-CONF-8899"), eq("TX-CONF-7766"), eq("06"));
+        verify(pagoTxService, times(1)).confirmarExitosa(transaccionIncierta.getId(), "AUT-CONF-8899", "TX-CONF-7766", "06");
         verify(pagoTxService, never()).reversarTransaccion(any(), any());
     }
 
@@ -134,6 +134,96 @@ class ConciliacionServiceImplTest {
         verify(transaccionRepository, times(1)).save(transaccionIncierta);
         verify(pagoTxService, never()).confirmarExitosa(any(), any(), any(), any());
         verify(pagoTxService, never()).reversarTransaccion(any(), any());
+    }
+
+    @Test
+    @DisplayName("Transacción nula o sin payload cifrado no se procesa")
+    void testTxNulaOSinPayload() {
+        conciliacionService.conciliarTransaccion(null);
+
+        Transaccion txSinPayload = Transaccion.builder().id(UUID.randomUUID()).payloadCifrado(null).build();
+        conciliacionService.conciliarTransaccion(txSinPayload);
+
+        Transaccion txPayloadVacio = Transaccion.builder().id(UUID.randomUUID()).payloadCifrado("   ").build();
+        conciliacionService.conciliarTransaccion(txPayloadVacio);
+
+        verifyNoInteractions(sendTxClient);
+        verifyNoInteractions(transaccionRepository);
+    }
+
+    @Test
+    @DisplayName("Transacción en estado terminal no se procesa")
+    void testTxEstadoTerminalOmitida() {
+        Transaccion txTerminal = Transaccion.builder()
+                .id(UUID.randomUUID())
+                .payloadCifrado("cifrado")
+                .estado(EstadoTransaccion.EXITOSA)
+                .build();
+
+        conciliacionService.conciliarTransaccion(txTerminal);
+
+        verifyNoInteractions(sendTxClient);
+        verifyNoInteractions(transaccionRepository);
+    }
+
+    @Test
+    @DisplayName("Conciliación exitosa y reverso sin nodo de mensaje usan valores por defecto")
+    void testConciliacionSinMensajeNode() {
+        when(sendTxClient.confirmTxXml(any())).thenReturn("<RESPONSE/>");
+
+        // Caso Exitoso sin mensaje
+        GestoPagoConfirmTxResponse respExito = new GestoPagoConfirmTxResponse();
+        respExito.setNumAutorizacion("AUTH123");
+        respExito.setIdTx("TX123");
+        respExito.setMensaje(null);
+
+        when(xmlParser.parseXmlString(any(), eq(GestoPagoConfirmTxResponse.class))).thenReturn(respExito);
+        when(classifier.clasificarConfirmTx(respExito)).thenReturn(AccionTransaccion.CONFIRMAR_EXITO);
+
+        conciliacionService.conciliarTransaccion(transaccionIncierta);
+        verify(pagoTxService).confirmarExitosa(transaccionIncierta.getId(), "AUTH123", "TX123", "06");
+
+        // Caso Reverso sin mensaje
+        GestoPagoConfirmTxResponse respReverso = new GestoPagoConfirmTxResponse();
+        respReverso.setMensaje(null);
+
+        when(xmlParser.parseXmlString(any(), eq(GestoPagoConfirmTxResponse.class))).thenReturn(respReverso);
+        when(classifier.clasificarConfirmTx(respReverso)).thenReturn(AccionTransaccion.REVERSAR_SALDO);
+
+        conciliacionService.conciliarTransaccion(transaccionIncierta);
+        verify(pagoTxService).reversarTransaccion(transaccionIncierta.getId(), "Transacción no aplicada (Código 70)");
+    }
+
+    @Test
+    @DisplayName("Acción indeterminada y tx con intentos nulos reprograma correctamente")
+    void testConciliacionAccionIndeterminadaEIntentosNulos() {
+        when(sendTxClient.confirmTxXml(any())).thenReturn("<RESPONSE/>");
+
+        GestoPagoConfirmTxResponse resp = new GestoPagoConfirmTxResponse();
+        when(xmlParser.parseXmlString(any(), eq(GestoPagoConfirmTxResponse.class))).thenReturn(resp);
+        when(classifier.clasificarConfirmTx(resp)).thenReturn(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION);
+
+        transaccionIncierta.setIntentosConciliacion(null);
+        transaccionIncierta.setFechaEnvio(null); // rama fechaEnvio == null
+
+        conciliacionService.conciliarTransaccion(transaccionIncierta);
+
+        assertEquals((short) 1, transaccionIncierta.getIntentosConciliacion());
+        verify(transaccionRepository).save(transaccionIncierta);
+    }
+
+    @Test
+    @DisplayName("Transacción con estado nulo procede a conciliar")
+    void testTxEstadoNuloProcede() {
+        when(sendTxClient.confirmTxXml(any())).thenReturn("<RESPONSE/>");
+        GestoPagoConfirmTxResponse resp = new GestoPagoConfirmTxResponse();
+        when(xmlParser.parseXmlString(any(), eq(GestoPagoConfirmTxResponse.class))).thenReturn(resp);
+        when(classifier.clasificarConfirmTx(resp)).thenReturn(AccionTransaccion.MARCAR_INCIERTA_PARA_CONCILIACION);
+
+        transaccionIncierta.setEstado(null);
+        conciliacionService.conciliarTransaccion(transaccionIncierta);
+
+        verify(transaccionRepository).save(transaccionIncierta);
     }
 }
 

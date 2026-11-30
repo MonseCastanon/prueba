@@ -2,6 +2,7 @@ package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.config.security.AuthenticatedUser;
 import com.proyecto.servicios.enums.EstatusCuenta;
+import com.proyecto.servicios.exception.BusinessRuleException;
 import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.model.*;
 import com.proyecto.servicios.service.CuentaService;
@@ -14,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -34,7 +36,16 @@ public class CuentaController {
             @Valid @RequestBody CuentaCreacionRequest request,
             @AuthenticationPrincipal AuthenticatedUser user) {
         validarPropiedadCliente(user, request.getClienteId());
-        CuentaResponse cuenta = cuentaService.crearCuentaParaCliente(request.getClienteId(), request.getSaldoInicial());
+
+        BigDecimal saldoApertura = request.getSaldoInicial();
+        if (esCliente(user)) {
+            if (saldoApertura != null && saldoApertura.compareTo(BigDecimal.ZERO) > 0) {
+                throw new BusinessRuleException("Los clientes no pueden auto-asignarse saldo inicial en la apertura de cuentas.");
+            }
+            saldoApertura = BigDecimal.ZERO;
+        }
+
+        CuentaResponse cuenta = cuentaService.crearCuentaParaCliente(request.getClienteId(), saldoApertura);
         return new ResponseEntity<>(ApiResponse.exito(HttpStatus.CREATED.value(), "Cuenta creada exitosamente", cuenta), HttpStatus.CREATED);
     }
 
@@ -73,7 +84,7 @@ public class CuentaController {
         }
 
         return ResponseEntity.ok(ApiResponse.exito("Cuentas activas consultadas exitosamente",
-                cuentaService.consultarCuentasActivas()));
+                    cuentaService.consultarCuentasActivas()));
     }
 
     @PostMapping(value = "/saldo", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)

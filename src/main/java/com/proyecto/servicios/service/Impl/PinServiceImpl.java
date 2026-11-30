@@ -27,7 +27,7 @@ public class PinServiceImpl implements PinService {
     private final PasswordEncoder passwordEncoder;
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, PinBlockedException.class})
     public void validarPin(AuthenticatedUser user, String pin) {
         if (user == null || user.usuarioId() == null) {
             throw new InvalidCredentialsException("Usuario no autenticado");
@@ -59,7 +59,8 @@ public class PinServiceImpl implements PinService {
         }
 
         if (!passwordEncoder.matches(pin, usuario.getPinHash())) {
-            short fallidos = (short) (usuario.getPinIntentosFallidos() + 1);
+            short actuales = usuario.getPinIntentosFallidos() == null ? 0 : usuario.getPinIntentosFallidos();
+            short fallidos = (short) (actuales + 1);
             usuario.setPinIntentosFallidos(fallidos);
 
             if (fallidos >= MAX_INTENTOS_PIN) {
@@ -75,7 +76,8 @@ public class PinServiceImpl implements PinService {
         }
 
         // PIN correcto: restablecer contador si era mayor a cero
-        if (usuario.getPinIntentosFallidos() > 0 || usuario.getPinBloqueadoHasta() != null) {
+        short fallidosActuales = usuario.getPinIntentosFallidos() == null ? 0 : usuario.getPinIntentosFallidos();
+        if (fallidosActuales > 0) {
             usuario.setPinIntentosFallidos((short) 0);
             usuario.setPinBloqueadoHasta(null);
             usuarioRepository.save(usuario);

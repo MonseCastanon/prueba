@@ -52,7 +52,7 @@ public class IdempotenciaService {
 
         if (previa.isPresent()) {
             Transaccion tx = previa.get();
-            if (!tx.getRequestHash().equals(requestHashCalculado)) {
+            if (!java.util.Objects.equals(tx.getRequestHash(), requestHashCalculado)) {
                 log.warn("Conflicto de idempotencia: idDocumento {} ya existe con distinto hash", idDocumento);
                 throw new DuplicateRequestException("El IdDocumento especificado ya fue utilizado para otra transacción con parámetros distintos.");
             }
