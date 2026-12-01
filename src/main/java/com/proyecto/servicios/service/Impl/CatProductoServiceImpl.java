@@ -8,11 +8,13 @@ import com.proyecto.servicios.model.gestopago.CatProductoResponse;
 import com.proyecto.servicios.model.gestopago.xml.CatProductXmlDto;
 import com.proyecto.servicios.model.gestopago.xml.ProductItemXmlDto;
 import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
+import com.proyecto.servicios.service.CatProductoMongoAdapter;
 import com.proyecto.servicios.service.CatProductoService;
 import com.proyecto.servicios.service.GestoPagoTokenService;
 import com.proyecto.servicios.util.JaxbXmlParserUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +34,9 @@ public class CatProductoServiceImpl implements CatProductoService {
     private final GestoPagoCatProductClient catProductClient;
     private final GestoPagoTokenService tokenService;
     private final JaxbXmlParserUtil jaxbUtil;
+
+    @Autowired(required = false)
+    private CatProductoMongoAdapter mongoAdapter;
 
     @Value("${gestopago.auth.id-distribuidor:83}")
     private Integer idDistribuidor;
@@ -56,7 +61,13 @@ public class CatProductoServiceImpl implements CatProductoService {
     public CatProductoResponse obtenerCatalogo() {
         log.info("[CONSULTA] Consultando catálogo de productos en MongoDB");
         try {
-            List<CatProductoDocument> lista = mongoRepository.findByActivoTrue();
+            List<CatProductoDocument> lista = mongoAdapter != null
+                    ? mongoAdapter.findAllActivos()
+                    : null;
+
+            if (lista == null || lista.isEmpty()) {
+                lista = mongoRepository.findByActivoTrue();
+            }
 
             if (lista == null || lista.isEmpty()) {
                 log.warn("[CONSULTA] No se encontraron productos activos en el catálogo local de MongoDB");

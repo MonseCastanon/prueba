@@ -16,6 +16,7 @@ interface LocationState {
 }
 
 const CUENTA_REGEX = /^\d{10,20}$/
+const PHONE_REGEX = /^\d{10}$/
 
 export function CheckoutPage() {
   const { idProducto } = useParams<{ idProducto: string }>()
@@ -49,25 +50,41 @@ export function CheckoutPage() {
     'numeroCuenta' | 'referencia' | 'monto' | null
   >(null)
   const [pinModalOpen, setPinModalOpen] = useState(false)
+  const [dismissedReceiptId, setDismissedReceiptId] = useState<string | null>(null)
+  const receiptEmailModalOpen =
+    Boolean(result) && dismissedReceiptId !== result?.idDocumento
 
   useEffect(() => {
     let active = true
-    void profileService
-      .getAuthenticatedProfile()
-      .then((profile) => {
-        if (!active || !profile?.cuentas?.length) {
-          return
+    const loadAccount = async () => {
+      try {
+        const profile = await profileService.getAuthenticatedProfile()
+        if (active && profile?.cuentas?.length) {
+          const activeAcc =
+            profile.cuentas.find((c) => c.activa || c.estatus === 'ACTIVA') ??
+            profile.cuentas[0]
+          if (activeAcc?.numeroCuenta) {
+            setNumeroCuenta(activeAcc.numeroCuenta.trim())
+            return
+          }
         }
-        const activeAcc =
-          profile.cuentas.find((c) => c.activa || c.estatus === 'ACTIVA') ??
-          profile.cuentas[0]
-        if (activeAcc?.numeroCuenta) {
-          setNumeroCuenta(activeAcc.numeroCuenta.trim())
+      } catch {
+        // Reintenta mediante /cuentas/consulta
+      }
+      try {
+        const cuentas = await profileService.getAuthenticatedAccounts()
+        if (active && cuentas.length > 0) {
+          const activeAcc =
+            cuentas.find((c) => c.activa || c.estatus === 'ACTIVA') ?? cuentas[0]
+          if (activeAcc?.numeroCuenta) {
+            setNumeroCuenta(activeAcc.numeroCuenta.trim())
+          }
         }
-      })
-      .catch(() => {
-        // Conserva el número de cuenta predeterminado si no hay respuesta
-      })
+      } catch {
+        // Conserva el número de cuenta actual si no hay respuesta
+      }
+    }
+    void loadAccount()
     return () => {
       active = false
     }
@@ -119,8 +136,8 @@ export function CheckoutPage() {
       setInvalidField('numeroCuenta')
       return
     }
-    if (referencia.trim().length < 4) {
-      setFormError('Ingrese una referencia o número telefónico válido.')
+    if (!PHONE_REGEX.test(referencia.trim())) {
+      setFormError('Ingrese un número de teléfono válido de 10 dígitos.')
       setInvalidField('referencia')
       return
     }
@@ -186,6 +203,11 @@ export function CheckoutPage() {
 
           <div className="receipt-body">
             <h2 className="receipt-section-title">Comprobante de Operación</h2>
+            <div role="status" className="success-alert" style={{ marginBottom: '1rem' }}>
+              {result.estado === 'EXITOSA'
+                ? 'Se envió el comprobante de pago a tu correo electrónico.'
+                : 'Se envió el comprobante de pago (En proceso) a tu correo electrónico.'}
+            </div>
             <dl className="summary-list receipt-details-grid">
               <div className="receipt-detail-item">
                 <dt>IDDocumento (Idempotencia):</dt>
@@ -196,7 +218,7 @@ export function CheckoutPage() {
                 <dd className="receipt-mono">{result.numeroCuenta}</dd>
               </div>
               <div className="receipt-detail-item">
-                <dt>Referencia:</dt>
+                <dt>Teléfono:</dt>
                 <dd className="receipt-mono">{result.referencia}</dd>
               </div>
               <div className="receipt-detail-item">
@@ -232,7 +254,10 @@ export function CheckoutPage() {
               </Link>
               <button
                 type="button"
-                onClick={resetPurchase}
+                onClick={() => {
+                  setDismissedReceiptId(null)
+                  resetPurchase()
+                }}
                 className="btn-secondary"
               >
                 Nueva operación
@@ -240,6 +265,46 @@ export function CheckoutPage() {
             </div>
           </div>
         </div>
+
+        {receiptEmailModalOpen && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="receipt-email-modal-title"
+          >
+            <div className="modal-card">
+              <div className="pin-modal-badge" aria-hidden="true">
+                <span className="material-symbols-outlined">mark_email_read</span>
+              </div>
+              <h2 id="receipt-email-modal-title">Comprobante enviado al correo</h2>
+              <p className="modal-subtitle">
+                {result.estado === 'EXITOSA'
+                  ? 'Tu comprobante de pago fue enviado correctamente a tu correo electrónico.'
+                  : 'Tu comprobante de pago (En proceso) fue enviado correctamente a tu correo electrónico.'}
+              </p>
+              <dl className="summary-list" style={{ marginBottom: '1rem' }}>
+                <div>
+                  <dt>IDDocumento:</dt>
+                  <dd className="receipt-mono">{result.idDocumento}</dd>
+                </div>
+                <div>
+                  <dt>Estatus:</dt>
+                  <dd>{result.estado === 'EXITOSA' ? 'EXITOSA' : 'EN PROCESO'}</dd>
+                </div>
+              </dl>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  onClick={() => setDismissedReceiptId(result.idDocumento)}
+                  className="btn-primary"
+                >
+                  Aceptar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }
@@ -251,7 +316,7 @@ export function CheckoutPage() {
           <span className="checkout-step-tag">AUTORIZACIÓN BANCARIA</span>
           <h1>Confirmar Compra</h1>
           <p className="checkout-subtitle">
-            Complete la referencia del servicio y confirme el pago con su PIN de seguridad.
+            Ingrese el número de teléfono a 10 dígitos y confirme el pago con su PIN de seguridad.
           </p>
         </div>
         <div className="checkout-security-pill">
@@ -326,23 +391,23 @@ export function CheckoutPage() {
               <div>
                 <h2 className="checkout-brick-title">Datos del Servicio a Pagar</h2>
                 <p className="checkout-brick-desc">
-                  Destinatario o referencia para aplicar su {product.producto}.
+                  Número de teléfono destino para aplicar su {product.producto}.
                 </p>
               </div>
             </div>
 
             <div className="form-group">
               <label htmlFor="checkout-referencia">
-                Referencia o número telefónico ({product.tipoReferencia ?? 'Obligatorio'})
+                Número de teléfono (10 dígitos)
               </label>
               <input
                 id="checkout-referencia"
-                type="text"
+                type="tel"
                 inputMode="numeric"
-                maxLength={30}
+                maxLength={10}
                 value={referencia}
                 onChange={(e) => {
-                  setReferencia(e.target.value.replace(/\D/g, ''))
+                  setReferencia(e.target.value.replace(/\D/g, '').slice(0, 10))
                   if (invalidField === 'referencia') setInvalidField(null)
                 }}
                 placeholder="Ej. 5512345678"
@@ -352,7 +417,7 @@ export function CheckoutPage() {
                 required
               />
               <span className="field-helper-text">
-                Verifique que el número o contrato sea correcto antes de autorizar.
+                Verifique que el número de teléfono a 10 dígitos sea correcto antes de autorizar.
               </span>
             </div>
 

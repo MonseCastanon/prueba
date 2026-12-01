@@ -90,13 +90,22 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
             throw new ExternalServiceException(MENSAJE_ERROR, e, ESTADO_BAD_GATEWAY);
         }
 
+        enviarCorreoHtml(destinatario, ASUNTO, html, "Verificación Ecommerce", ARCHIVO_RESPALDO_LOCAL);
+    }
+
+    public void enviarCorreoHtml(
+            String destinatario,
+            String asunto,
+            String html,
+            String nombreRemitente,
+            Path archivoRespaldo) {
         sincronizarCredencialesDesdeEnv();
         String remitenteEfectivo = resolverRemitente();
         String destinatarioEfectivo = destinatario != null ? destinatario.trim() : "";
         String apiKey = resolverBrevoApiKey();
 
         if (apiKey != null) {
-            enviarPorBrevoApi(apiKey, remitenteEfectivo, destinatarioEfectivo, html);
+            enviarPorBrevoApi(apiKey, remitenteEfectivo, nombreRemitente, destinatarioEfectivo, asunto, html, archivoRespaldo);
             return;
         }
 
@@ -105,20 +114,27 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
             MimeMessageHelper helper = new MimeMessageHelper(mensaje, StandardCharsets.UTF_8.name());
             helper.setFrom(remitenteEfectivo);
             helper.setTo(destinatarioEfectivo);
-            helper.setSubject(ASUNTO);
+            helper.setSubject(asunto);
             helper.setText(html, true);
             mailSender.send(mensaje);
-            respaldarCorreoLocal(html + "\n<!-- Destinatario: " + destinatarioEfectivo + " | SMTP: ENVIADO_OK -->");
-            log.info("Correo OTP enviado exitosamente a {}", destinatarioEfectivo);
+            respaldarCorreoLocal(archivoRespaldo, html + "\n<!-- Destinatario: " + destinatarioEfectivo + " | SMTP: ENVIADO_OK -->");
+            log.info("Correo '{}' enviado exitosamente a {}", asunto, destinatarioEfectivo);
         } catch (MessagingException | MailException e) {
             String causa = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
-            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), causa, e);
+            manejarFalloEnvio(archivoRespaldo, html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), causa, e);
         }
     }
 
-    private void enviarPorBrevoApi(String apiKey, String remitenteEfectivo, String destinatarioEfectivo, String html) {
+    private void enviarPorBrevoApi(
+            String apiKey,
+            String remitenteEfectivo,
+            String nombreRemitente,
+            String destinatarioEfectivo,
+            String asunto,
+            String html,
+            Path archivoRespaldo) {
         try {
-            String payload = construirPayloadBrevo(remitenteEfectivo, destinatarioEfectivo, html);
+            String payload = construirPayloadBrevo(remitenteEfectivo, nombreRemitente, destinatarioEfectivo, asunto, html);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BREVO_API_URL))
                     .timeout(Duration.ofSeconds(10))
@@ -130,29 +146,29 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                respaldarCorreoLocal(html + "\n<!-- Destinatario: " + destinatarioEfectivo + " | BREVO_API: ENVIADO_OK -->");
-                log.info("Correo OTP enviado exitosamente vía Brevo API a {}", destinatarioEfectivo);
+                respaldarCorreoLocal(archivoRespaldo, html + "\n<!-- Destinatario: " + destinatarioEfectivo + " | BREVO_API: ENVIADO_OK -->");
+                log.info("Correo '{}' enviado exitosamente vía Brevo API a {}", asunto, destinatarioEfectivo);
                 return;
             }
             String detalle = "HTTP " + response.statusCode() + " - " + response.body();
-            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, "BrevoApiError", detalle,
+            manejarFalloEnvio(archivoRespaldo, html, destinatarioEfectivo, remitenteEfectivo, "BrevoApiError", detalle,
                     new ExternalServiceException(MENSAJE_ERROR, ESTADO_BAD_GATEWAY));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
+            manejarFalloEnvio(archivoRespaldo, html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
         } catch (IOException e) {
-            manejarFalloEnvio(html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
+            manejarFalloEnvio(archivoRespaldo, html, destinatarioEfectivo, remitenteEfectivo, e.getClass().getSimpleName(), e.getMessage(), e);
         }
     }
 
-    private void manejarFalloEnvio(String html, String destinatarioEfectivo, String remitenteEfectivo,
+    private void manejarFalloEnvio(Path archivoRespaldo, String html, String destinatarioEfectivo, String remitenteEfectivo,
                                    String tipoError, String causa, Throwable origen) {
-        if (fallbackLocal && respaldarCorreoLocal(
+        if (fallbackLocal && respaldarCorreoLocal(archivoRespaldo,
                 html + "\n<!-- Destinatario: " + destinatarioEfectivo
                         + " | Emisor: " + remitenteEfectivo
                         + " | ERROR: " + tipoError + " - " + causa + " -->")) {
-            log.warn("Servicio de correo Brevo no disponible para {} ({}: {}). Se utilizó buzón local ultimo-otp.html",
-                    remitenteEfectivo, tipoError, causa);
+            log.warn("Servicio de correo Brevo no disponible para {} ({}: {}). Se utilizó buzón local {}",
+                    remitenteEfectivo, tipoError, causa, archivoRespaldo);
             return;
         }
         if (origen instanceof ExternalServiceException ext) {
@@ -161,11 +177,12 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
         throw new ExternalServiceException(MENSAJE_ERROR, origen, ESTADO_BAD_GATEWAY);
     }
 
-    private static String construirPayloadBrevo(String from, String to, String html) {
+    private static String construirPayloadBrevo(String from, String senderName, String to, String asunto, String html) {
+        String nombreSeguro = (senderName == null || senderName.isBlank()) ? "Verificación Ecommerce" : senderName;
         return "{"
-                + "\"sender\":{\"name\":\"Verificación Ecommerce\",\"email\":\"" + escaparJson(from) + "\"},"
+                + "\"sender\":{\"name\":\"" + escaparJson(nombreSeguro) + "\",\"email\":\"" + escaparJson(from) + "\"},"
                 + "\"to\":[{\"email\":\"" + escaparJson(to) + "\"}],"
-                + "\"subject\":\"" + escaparJson(ASUNTO) + "\","
+                + "\"subject\":\"" + escaparJson(asunto) + "\","
                 + "\"htmlContent\":\"" + escaparJson(html) + "\""
                 + "}";
     }
@@ -284,9 +301,10 @@ public class OtpCorreoServiceImpl implements OtpCorreoService {
         return sender;
     }
 
-    private boolean respaldarCorreoLocal(String html) {
+    private boolean respaldarCorreoLocal(Path archivoRespaldo, String html) {
         try {
-            Files.writeString(ARCHIVO_RESPALDO_LOCAL, html, StandardCharsets.UTF_8);
+            Path destino = archivoRespaldo != null ? archivoRespaldo : ARCHIVO_RESPALDO_LOCAL;
+            Files.writeString(destino, html, StandardCharsets.UTF_8);
             return true;
         } catch (IOException ioEx) {
             log.warn("No se pudo escribir buzón local de respaldo: {}", ioEx.getClass().getSimpleName());

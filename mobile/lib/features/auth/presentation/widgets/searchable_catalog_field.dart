@@ -10,6 +10,8 @@ class SearchableCatalogField extends StatefulWidget {
     required this.labelText,
     required this.options,
     this.enabled = true,
+    this.strictCatalog = false,
+    this.hintText,
     this.errorText,
     this.inputFormatters,
     this.onChanged,
@@ -20,6 +22,8 @@ class SearchableCatalogField extends StatefulWidget {
   final String labelText;
   final List<String> options;
   final bool enabled;
+  final bool strictCatalog;
+  final String? hintText;
   final String? errorText;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
@@ -115,7 +119,9 @@ class _SearchableCatalogFieldState extends State<SearchableCatalogField> {
   @override
   Widget build(BuildContext context) {
     final List<String> suggestions =
-        (_hasFocus && widget.enabled) ? _computeFilteredOptions() : const <String>[];
+        (_hasFocus && widget.enabled && !widget.strictCatalog)
+            ? _computeFilteredOptions()
+            : const <String>[];
     final bool showInlineSuggestions = suggestions.isNotEmpty &&
         !(suggestions.length == 1 &&
             suggestions.first.toLowerCase() ==
@@ -130,6 +136,10 @@ class _SearchableCatalogFieldState extends State<SearchableCatalogField> {
           controller: widget.controller,
           focusNode: _focusNode,
           enabled: widget.enabled,
+          readOnly: widget.strictCatalog,
+          onTap: (widget.strictCatalog && widget.enabled && widget.options.isNotEmpty)
+              ? _openCatalogModal
+              : null,
           inputFormatters: widget.inputFormatters,
           onChanged: (String val) {
             widget.onChanged?.call(val);
@@ -137,6 +147,7 @@ class _SearchableCatalogFieldState extends State<SearchableCatalogField> {
           },
           decoration: InputDecoration(
             labelText: widget.labelText,
+            hintText: widget.hintText,
             errorText: widget.errorText,
             suffixIcon: widget.options.isNotEmpty
                 ? IconButton(

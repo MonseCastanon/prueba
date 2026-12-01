@@ -30,7 +30,7 @@ class OtpCorreoServiceTest {
     @BeforeEach
     void setUp() {
         service = new OtpCorreoServiceImpl(mailSender, "no-reply@test.local");
-        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+        lenient().when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
     }
 
     @Test

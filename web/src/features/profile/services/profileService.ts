@@ -2,6 +2,7 @@ import { axiosClient } from '../../../core/api/axiosClient'
 import type { ApiResponse } from '../../../core/types/apiResponse'
 import type {
   ClienteRegistradoResponse,
+  CuentaRegistradaResumen,
   EstadoCivil,
 } from '../../auth/types/authTypes'
 
@@ -50,6 +51,14 @@ export const profileService = {
       {},
     )
     return response.data?.datos?.[0] ?? null
+  },
+
+  async getAuthenticatedAccounts(): Promise<readonly CuentaRegistradaResumen[]> {
+    const response = await axiosClient.post<ApiResponse<CuentaRegistradaResumen[]>>(
+      '/cuentas/consulta',
+      {},
+    )
+    return response.data?.datos ?? []
   },
 
   async patchProfile(

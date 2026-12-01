@@ -17,6 +17,7 @@ abstract class AuthRemoteDataSource {
     RegisterClientRequestModel request,
   );
   Future<ClientProfileModel?> fetchCurrentProfile();
+  Future<List<ClientAccountSummaryModel>> fetchCurrentAccounts();
   Future<ClientProfileModel> patchProfile(
     ClientProfilePatchRequestModel request,
   );
@@ -25,6 +26,12 @@ abstract class AuthRemoteDataSource {
   Future<List<Map<String, String>>> fetchInfoPorCodigoPostal(
     String codigoPostal,
   );
+  Future<List<String>> fetchCallesCatalogo({
+    String? codigoPostal,
+    String? colonia,
+    String? municipio,
+    String? estado,
+  });
   Future<void> sendRegistrationEmailCode(String correo);
   Future<void> verifyRegistrationEmailCode(String correo, String codigo);
 }
@@ -145,6 +152,27 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
+  Future<List<ClientAccountSummaryModel>> fetchCurrentAccounts() async {
+    try {
+      final Response<Map<String, Object?>> response =
+          await _dio.post<Map<String, Object?>>(
+        ApiConstants.consultAccountsEndpoint,
+        data: const <String, Object?>{},
+      );
+      final Object? rawDatos = response.data?['datos'];
+      if (rawDatos is List<Object?>) {
+        return rawDatos
+            .whereType<Map<String, Object?>>()
+            .map(ClientAccountSummaryModel.fromJson)
+            .toList();
+      }
+      return const <ClientAccountSummaryModel>[];
+    } catch (_) {
+      return const <ClientAccountSummaryModel>[];
+    }
+  }
+
+  @override
   Future<ClientProfileModel> patchProfile(
     ClientProfilePatchRequestModel request,
   ) async {
@@ -242,6 +270,41 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       return const <Map<String, String>>[];
     } catch (_) {
       return const <Map<String, String>>[];
+    }
+  }
+
+  @override
+  Future<List<String>> fetchCallesCatalogo({
+    String? codigoPostal,
+    String? colonia,
+    String? municipio,
+    String? estado,
+  }) async {
+    try {
+      final Response<Map<String, Object?>> response =
+          await _dio.post<Map<String, Object?>>(
+        ApiConstants.catalogCallesEndpoint,
+        data: <String, Object?>{
+          if (codigoPostal != null && codigoPostal.trim().isNotEmpty)
+            'codigoPostal': codigoPostal.trim(),
+          if (colonia != null && colonia.trim().isNotEmpty)
+            'colonia': colonia.trim(),
+          if (municipio != null && municipio.trim().isNotEmpty)
+            'municipio': municipio.trim(),
+          if (estado != null && estado.trim().isNotEmpty)
+            'estado': estado.trim(),
+        },
+      );
+      final Object? rawDatos = response.data?['datos'];
+      if (rawDatos is List<Object?>) {
+        return rawDatos
+            .map((Object? e) => (e?.toString() ?? '').trim())
+            .where((String s) => s.isNotEmpty)
+            .toList();
+      }
+      return const <String>[];
+    } catch (_) {
+      return const <String>[];
     }
   }
 

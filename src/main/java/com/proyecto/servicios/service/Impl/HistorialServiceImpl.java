@@ -6,7 +6,9 @@ import com.proyecto.servicios.model.response.HistorialCompraResponse;
 import com.proyecto.servicios.model.response.HistorialPaginaResponse;
 import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
 import com.proyecto.servicios.repositorys.sf.TransaccionRepository;
+import com.proyecto.servicios.service.CatProductoMongoAdapter;
 import com.proyecto.servicios.service.HistorialService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,9 @@ public class HistorialServiceImpl implements HistorialService {
 
     private final TransaccionRepository transaccionRepository;
     private final CatProductoMongoRepository catalogoRepository;
+
+    @Autowired(required = false)
+    private CatProductoMongoAdapter mongoAdapter;
 
     public HistorialServiceImpl(TransaccionRepository transaccionRepository,
                                 CatProductoMongoRepository catalogoRepository) {
@@ -66,7 +71,11 @@ public class HistorialServiceImpl implements HistorialService {
     }
 
     private String descripcionDe(Integer idProducto) {
-        return catalogoRepository.findByIdProducto(idProducto)
+        java.util.Optional<CatProductoDocument> encontrado = mongoAdapter != null
+                ? mongoAdapter.findByIdProducto(idProducto)
+                : java.util.Optional.empty();
+        return encontrado
+                .or(() -> catalogoRepository.findByIdProducto(idProducto))
                 .map(CatProductoDocument::getProducto)
                 .filter(nombre -> !nombre.isBlank())
                 .orElse("Producto " + idProducto);

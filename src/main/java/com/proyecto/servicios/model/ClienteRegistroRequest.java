@@ -87,13 +87,13 @@ public class ClienteRegistroRequest {
 
     // --- Laboral ---
     @NotBlank(message = "La ocupación es obligatoria")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$", message = "La ocupación contiene caracteres no permitidos")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()&-]+$", message = "La ocupación contiene caracteres no permitidos")
     @Size(max = 100, message = "La ocupación no puede exceder 100 caracteres")
     @Schema(example = "Ingeniero de Software")
     private String ocupacion;
 
     @NotBlank(message = "La empresa es obligatoria")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$", message = "La empresa contiene caracteres no permitidos")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()&-]+$", message = "La empresa contiene caracteres no permitidos")
     @Size(max = 100, message = "La empresa no puede exceder 100 caracteres")
     @Schema(example = "Tech Solutions SA")
     private String empresa;

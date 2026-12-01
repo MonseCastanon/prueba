@@ -11,8 +11,8 @@ WORKDIR /app
 # Copiamos el .jar generado en la etapa anterior
 COPY --from=builder /app/build/libs/*.jar app.jar
 
-# Optimización de memoria JVM para el plan gratuito de Render (512 MB RAM)
-ENV JAVA_OPTS="-Xmx350m -Xms150m -XX:+UseSerialGC"
+# Optimización de memoria JVM para el plan gratuito de Render (512 MB RAM total: Heap + Metaspace + Threads)
+ENV JAVA_OPTS="-Xmx250m -Xms128m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC"
 
 # Exponer el puerto
 EXPOSE 8080

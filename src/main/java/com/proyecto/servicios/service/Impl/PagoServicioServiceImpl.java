@@ -23,6 +23,7 @@ import com.proyecto.servicios.util.JaxbXmlParserUtil;
 import com.proyecto.servicios.util.UpcGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -55,6 +56,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
     private final GestoPagoProperties properties;
     private final ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private ComprobantePagoCorreoService comprobantePagoCorreoService;
+
     @Override
     public PagoServicioResponse pagar(PagoServicioRequest req, AuthenticatedUser user) {
         log.info("Iniciando solicitud de pago para cuenta terminación {} y producto {}",
@@ -71,11 +75,39 @@ public class PagoServicioServiceImpl implements PagoServicioService {
 
         Optional<Transaccion> previa = idempotenciaService.validarYObtenerPrevia(req.idDocumento(), null, requestHash);
         if (previa.isPresent()) {
-            return PagoServicioResponse.desdeTransaccion(previa.get());
+            Transaccion txPrevia = previa.get();
+            if (txPrevia.getCuenta() != null
+                    && txPrevia.getCuenta().getCliente() != null
+                    && user.clienteId() != null
+                    && !user.clienteId().equals(txPrevia.getCuenta().getCliente().getId())) {
+                throw new com.proyecto.servicios.exception.DuplicateRequestException(
+                        "El IdDocumento especificado no pertenece a la cuenta del cliente autenticado.");
+            }
+            return PagoServicioResponse.desdeTransaccion(txPrevia);
         }
 
         // 3. Garantizar disponibilidad de autenticación con el switch ANTES de reservar fondos
-        tokenProvider.asegurarTokenVigente();
+        try {
+            tokenProvider.asegurarTokenVigente();
+        } catch (Exception authEx) {
+            log.warn("No se pudo autenticar con Gestopago para idDocumento {}: {}. Enviando comprobante EN PROCESO.",
+                    req.idDocumento(), authEx.getMessage());
+            PagoServicioResponse enProcesoSinSwitch = PagoServicioResponse.builder()
+                    .idTransaccion(java.util.UUID.randomUUID())
+                    .idDocumento(req.idDocumento().trim())
+                    .upc("PENDIENTE")
+                    .numeroCuenta(com.proyecto.servicios.util.Masker.enmascararCuenta(req.numeroCuenta()))
+                    .idProducto(req.idProducto())
+                    .idServicio(req.idServicio())
+                    .referencia(com.proyecto.servicios.util.Masker.enmascararReferencia(req.referencia()))
+                    .monto(montoFinal)
+                    .estado(com.proyecto.servicios.enums.EstadoTransaccion.PENDIENTE)
+                    .mensaje("La solicitud de pago quedó registrada en proceso.")
+                    .fecha(OffsetDateTime.now())
+                    .build();
+            notificarComprobanteCorreo(user, enProcesoSinSwitch, prod);
+            return enProcesoSinSwitch;
+        }
 
         // 4. Generación de UPC (3-15 chars) y horaLocal (yyyyMMddHHmmss)
         String upc = upcGenerator.generarUpc();
@@ -125,12 +157,17 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                             gpResp.getIdTx(),
                             gpResp.getMensaje() != null ? gpResp.getMensaje().getCodigo() : "01"
                     );
-                    yield PagoServicioResponse.exitosa(tx, gpResp.getNumAutorizacion(), gpResp.getIdTx());
+                    PagoServicioResponse respuestaExitosa = PagoServicioResponse.exitosa(
+                            tx, gpResp.getNumAutorizacion(), gpResp.getIdTx());
+                    notificarComprobanteCorreo(user, respuestaExitosa, prod);
+                    yield respuestaExitosa;
                 }
                 case REVERSAR_SALDO -> {
                     String motivo = gpResp.getMensaje() != null ? gpResp.getMensaje().getTexto() : "Rechazado por switch";
                     pagoTxService.reversarTransaccion(tx.getId(), motivo);
-                    yield PagoServicioResponse.rechazada(tx, motivo);
+                    PagoServicioResponse respuestaRechazada = PagoServicioResponse.rechazada(tx, motivo);
+                    notificarComprobanteCorreo(user, respuestaRechazada, prod);
+                    yield respuestaRechazada;
                 }
                 case MARCAR_INCIERTA_PARA_CONCILIACION -> {
                     String codigo = "INDETERMINADO";
@@ -140,7 +177,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                         motivo = gpResp.getMensaje().getTexto();
                     }
                     pagoTxService.marcarIncierta(tx.getId(), codigo, motivo);
-                    yield PagoServicioResponse.enProceso(tx);
+                    PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx);
+                    notificarComprobanteCorreo(user, respuestaEnProceso, prod);
+                    yield respuestaEnProceso;
                 }
             };
 
@@ -152,7 +191,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             // ReadTimeoutException, fallo de conexión o error de red
             log.warn("Excepción al comunicar con sendTx de Gestopago para tx {}: {}", tx.getId(), ex.getMessage());
             pagoTxService.marcarIncierta(tx.getId(), "TIMEOUT_RED", ex.getMessage());
-            return PagoServicioResponse.enProceso(tx);
+            PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx);
+            notificarComprobanteCorreo(user, respuestaEnProceso, prod);
+            return respuestaEnProceso;
         }
     }
 
@@ -201,5 +242,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             log.error("Error al serializar payload JSON para Gestopago: {}", e.getMessage());
             throw new IllegalStateException("Error al construir payload para Gestopago", e);
         }
+    }
+
+    private void notificarComprobanteCorreo(AuthenticatedUser user, PagoServicioResponse response, CatProductoDocument prod) {
+        if (comprobantePagoCorreoService == null || user == null || user.correo() == null || user.correo().isBlank()) {
+            return;
+        }
+        String nombreProducto = prod != null ? prod.getProducto() : null;
+        String nombreServicio = prod != null ? prod.getServicio() : null;
+        comprobantePagoCorreoService.enviarComprobante(user.correo(), response, nombreProducto, nombreServicio);
     }
 }

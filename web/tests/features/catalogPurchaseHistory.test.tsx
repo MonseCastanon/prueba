@@ -11,6 +11,7 @@ import {
   type CatalogProduct,
 } from '../../src/features/catalog/services/catalogService'
 import { historyService } from '../../src/features/history/services/historyService'
+import { profileService } from '../../src/features/profile/services/profileService'
 import {
   purchaseService,
   type PagoServicioResponse,
@@ -121,6 +122,29 @@ describe('Servicios HTTP de Catálogo, Compra e Historial', () => {
     const hist = await historyService.getSuccessfulPurchases(0, 10)
     expect(hist.totalElementos).toBe(0)
     expect(getSpy).toHaveBeenCalledTimes(1)
+
+    postSpy.mockResolvedValueOnce({
+      data: {
+        status: 200,
+        mensaje: 'OK',
+        datos: [
+          {
+            id: 1,
+            numeroCuenta: '9080112233445566',
+            saldo: 1500,
+            estatus: 'ACTIVA',
+            activa: true,
+          },
+        ],
+      },
+    })
+    const accounts = await profileService.getAuthenticatedAccounts()
+    expect(accounts).toHaveLength(1)
+    expect(accounts[0].numeroCuenta).toBe('9080112233445566')
+
+    postSpy.mockResolvedValueOnce({ data: { status: 200, mensaje: 'OK' } })
+    const emptyAccounts = await profileService.getAuthenticatedAccounts()
+    expect(emptyAccounts).toEqual([])
   })
 })
 
@@ -197,8 +221,9 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
 
     expect(await screen.findByRole('heading', { name: /Confirmar Compra/i })).toBeInTheDocument()
 
-    // Ingresar referencia y abrir modal de PIN
-    fireEvent.change(screen.getByLabelText(/Referencia o número telefónico/i), {
+    // Verificar cuenta bancaria y número de teléfono antes de abrir modal de PIN
+    expect(screen.getByLabelText(/Número de cuenta bancaria/i)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Número de teléfono/i), {
       target: { value: '5512345678' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Comprar' }))
@@ -242,6 +267,10 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     expect(
       await screen.findByRole('heading', { name: /Resultado de la Transacción/i }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /Comprobante enviado al correo/i }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Aceptar/i }))
     expect(screen.getByTestId('result-status-badge')).toHaveTextContent('EXITOSA')
     expect(screen.getByText('AUTH-999')).toBeInTheDocument()
   })
@@ -275,7 +304,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     renderAuthenticatedApp('/checkout/101')
 
     await screen.findByRole('heading', { name: /Confirmar Compra/i })
-    fireEvent.change(screen.getByLabelText(/Referencia o número telefónico/i), {
+    fireEvent.change(screen.getByLabelText(/Número de teléfono/i), {
       target: { value: '5512345678' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Comprar' }))
@@ -288,6 +317,10 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     expect(
       await screen.findByRole('heading', { name: /Resultado de la Transacción/i }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tu comprobante de pago \(En proceso\) fue enviado correctamente/i),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Aceptar/i }))
 
     expect(executeSpy).toHaveBeenCalledTimes(1)
     expect(verifySpy).toHaveBeenCalledTimes(1)
@@ -364,15 +397,43 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     })
 
     vi.spyOn(purchaseService, 'executePurchase').mockRejectedValueOnce(rejectedErr)
+    vi.spyOn(profileService, 'getAuthenticatedProfile').mockRejectedValueOnce(
+      new Error('profile unavailable'),
+    )
+    vi.spyOn(profileService, 'getAuthenticatedAccounts').mockResolvedValueOnce([
+      {
+        id: 2,
+        numeroCuenta: '9080777788889999',
+        saldo: 500,
+        estatus: 'ACTIVA',
+        activa: true,
+      },
+    ])
 
     renderAuthenticatedApp('/checkout/202')
     await screen.findByRole('heading', { name: /Confirmar Compra/i })
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Número de cuenta bancaria/i)).toHaveValue(
+        '9080777788889999',
+      )
+    })
 
-    // Probar validaciones de formulario en Checkout
+    // Probar validaciones de cuenta bancaria y formulario en Checkout
+    fireEvent.change(screen.getByLabelText(/Número de cuenta bancaria/i), {
+      target: { value: '123' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Comprar' }))
-    expect(await screen.findByText(/referencia o número telefónico válido/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/número de cuenta debe tener entre 10 y 20 dígitos/i),
+    ).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText(/Referencia o número telefónico/i), {
+    fireEvent.change(screen.getByLabelText(/Número de cuenta bancaria/i), {
+      target: { value: '9080777788889999' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Comprar' }))
+    expect(await screen.findByText(/número de teléfono válido de 10 dígitos/i)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/Número de teléfono/i), {
       target: { value: '9988776655' },
     })
     fireEvent.change(screen.getByLabelText(/Monto a pagar/i), {

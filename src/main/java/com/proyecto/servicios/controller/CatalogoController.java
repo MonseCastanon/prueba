@@ -101,4 +101,25 @@ public class CatalogoController {
                 .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.exito("Código postal consultado exitosamente", resultados));
     }
+
+    @GetMapping(value = "/calles", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Consultar catálogo general de calles y vialidades")
+    public ResponseEntity<ApiResponse<List<String>>> consultarCalles() {
+        List<String> calles = catalogoService.obtenerCalles(null, null, null, null);
+        return ResponseEntity.ok(ApiResponse.exito("Catálogo de calles consultado exitosamente", calles));
+    }
+
+    @PostMapping(value = "/calles", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Consultar catálogo de calles filtrado por código postal, colonia, municipio o estado")
+    public ResponseEntity<ApiResponse<List<String>>> consultarCallesFiltrado(
+            @RequestBody(required = false) CatalogoCalleFiltroRequest request) {
+        CatalogoCalleFiltroRequest filtro = request != null ? request : new CatalogoCalleFiltroRequest();
+        List<String> calles = catalogoService.obtenerCalles(
+                filtro.getCodigoPostal(),
+                filtro.getColonia(),
+                filtro.getMunicipio(),
+                filtro.getEstado()
+        );
+        return ResponseEntity.ok(ApiResponse.exito("Catálogo de calles consultado exitosamente", calles));
+    }
 }

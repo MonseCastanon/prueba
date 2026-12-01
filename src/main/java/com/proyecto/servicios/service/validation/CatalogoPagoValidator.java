@@ -3,8 +3,12 @@ package com.proyecto.servicios.service.validation;
 import com.proyecto.servicios.entity.mongo.CatProductoDocument;
 import com.proyecto.servicios.exception.InvalidPaymentException;
 import com.proyecto.servicios.repositorys.mongo.CatProductoMongoRepository;
+import com.proyecto.servicios.service.CatProductoMongoAdapter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -12,12 +16,19 @@ public class CatalogoPagoValidator {
 
     private final CatProductoMongoRepository mongoRepository;
 
+    @Autowired(required = false)
+    private CatProductoMongoAdapter mongoAdapter;
+
     public CatProductoDocument validar(Integer idProducto, Integer idServicio, String referencia) {
         if (idProducto == null || idServicio == null) {
             throw new InvalidPaymentException("El idProducto y el idServicio son obligatorios");
         }
 
-        CatProductoDocument producto = mongoRepository.findByIdProducto(idProducto)
+        Optional<CatProductoDocument> productoOpt = mongoAdapter != null
+                ? mongoAdapter.findByIdProducto(idProducto)
+                : Optional.empty();
+        CatProductoDocument producto = productoOpt
+                .or(() -> mongoRepository.findByIdProducto(idProducto))
                 .orElseThrow(() -> new InvalidPaymentException("Producto con ID " + idProducto + " no encontrado en el catálogo"));
 
         if (!Boolean.TRUE.equals(producto.getActivo())) {

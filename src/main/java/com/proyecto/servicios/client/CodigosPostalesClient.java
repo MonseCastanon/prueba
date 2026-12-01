@@ -2,18 +2,18 @@ package com.proyecto.servicios.client;
 
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Cliente de la API externa y pública de códigos postales de México (basada en SEPOMEX, sin token).
- * Se usa como respaldo cuando el código postal no existe en el catálogo local.
+ * Cliente de la API pública de códigos postales de México (SEPOMEX, sin token).
+ * Se usa para verificar códigos postales reales y rellenar estado, municipio y colonias.
  */
 @FeignClient(
         name = "codigosPostalesClient",
-        url = "${codigos.postales.api.base-url:https://api-codigos-postales.acrogenesis.com}"
+        url = "${codigos.postales.api.base-url:https://sepomex.kurenn.dev}"
 )
 public interface CodigosPostalesClient {
 
-    @GetMapping(value = "/codigo_postal/{codigoPostal}")
-    String consultarCodigoPostalRaw(@PathVariable("codigoPostal") String codigoPostal);
+    @GetMapping(value = "/api/v1/zip_codes")
+    String consultarCodigoPostalRaw(@RequestParam("zip_code") String codigoPostal);
 }

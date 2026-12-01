@@ -62,9 +62,28 @@ class _CheckoutPageState extends State<CheckoutPage> {
         setState(() {
           _accountController.text = activeAccount.numeroCuenta.trim();
         });
+        return;
       }
     } catch (_) {
-      // Mantiene la cuenta por defecto si la consulta falla o en entorno de pruebas
+      // Reintenta mediante /cuentas/consulta
+    }
+    try {
+      final List<ClientAccountSummaryModel> accounts =
+          await sl<AuthRemoteDataSource>().fetchCurrentAccounts();
+      if (mounted && accounts.isNotEmpty) {
+        final ClientAccountSummaryModel active = accounts.firstWhere(
+          (ClientAccountSummaryModel c) =>
+              c.activa || c.estatus.toUpperCase() == 'ACTIVA',
+          orElse: () => accounts.first,
+        );
+        if (active.numeroCuenta.trim().isNotEmpty) {
+          setState(() {
+            _accountController.text = active.numeroCuenta.trim();
+          });
+        }
+      }
+    } catch (_) {
+      // Mantiene la cuenta actual si la consulta falla o en entorno de pruebas
     }
   }
 
@@ -188,7 +207,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  'Complete la referencia y autorice con su PIN.',
+                                  'Ingrese el número de teléfono a 10 dígitos y autorice con su PIN.',
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: AppColors.textSecondary,
@@ -402,21 +421,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               _buildBrickCard(
                                 title: 'Datos del Servicio a Pagar',
                                 subtitle:
-                                    'Destinatario o referencia para aplicar el servicio.',
+                                    'Número de teléfono destino para aplicar el servicio.',
                                 children: <Widget>[
                                   TextFormField(
                                     key: const Key('checkout_reference_field'),
                                     controller: _referenceController,
-                                    keyboardType: TextInputType.number,
+                                    keyboardType: TextInputType.phone,
                                     inputFormatters: <TextInputFormatter>[
                                       FilteringTextInputFormatter.digitsOnly,
-                                      LengthLimitingTextInputFormatter(30),
+                                      LengthLimitingTextInputFormatter(10),
                                     ],
                                     enabled: !state.isBusy,
                                     decoration: const InputDecoration(
-                                      labelText: 'Referencia o teléfono',
+                                      labelText: 'Número de teléfono (10 dígitos)',
+                                      hintText: '5512345678',
                                     ),
-                                    validator: FormValidators.validateReference,
+                                    validator: FormValidators.validatePhone10,
                                   ),
                                   if (!widget.product.isFixedPrice) ...<Widget>[
                                     const SizedBox(height: 12),

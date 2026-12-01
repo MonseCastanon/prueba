@@ -22,6 +22,8 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
   final ExecutePurchaseUseCase _executePurchase;
   final VerifyTransactionStatusUseCase _verifyStatus;
   bool _inFlightLock = false;
+  String? _lastOperationSignature;
+  String? _lastIdDocumento;
 
   static String generateUuidV4() {
     final Random rnd = Random.secure();
@@ -37,6 +39,24 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
         '${hex(bytes[10])}${hex(bytes[11])}${hex(bytes[12])}${hex(bytes[13])}${hex(bytes[14])}${hex(bytes[15])}';
   }
 
+  static String generateIdDocumento() {
+    final DateTime now = DateTime.now();
+    final String yyyy = now.year.toString().padLeft(4, '0');
+    final String mm = now.month.toString().padLeft(2, '0');
+    final String dd = now.day.toString().padLeft(2, '0');
+    final Random rnd = Random.secure();
+    final String hex = List<int>.generate(4, (_) => rnd.nextInt(256))
+        .map((int b) => b.toRadixString(16).padLeft(2, '0'))
+        .join()
+        .toUpperCase();
+    return 'DOC-$yyyy$mm$dd-$hex';
+  }
+
+  static String _buildSignature(PurchaseSubmittedEvent event) {
+    return '${event.numeroCuenta.trim()}|${event.idServicio}|${event.idProducto}|'
+        '${event.referencia.trim()}|${event.monto.toStringAsFixed(2)}';
+  }
+
   Future<void> _onSubmitted(
     PurchaseSubmittedEvent event,
     Emitter<PurchaseState> emit,
@@ -45,7 +65,13 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
       return;
     }
     _inFlightLock = true;
-    final String idDoc = event.customIdDocumento ?? generateUuidV4();
+    final String signature = _buildSignature(event);
+    final String idDoc = event.customIdDocumento ??
+        (_lastOperationSignature == signature && _lastIdDocumento != null
+            ? _lastIdDocumento!
+            : generateIdDocumento());
+    _lastOperationSignature = signature;
+    _lastIdDocumento = idDoc;
 
     emit(
       state.copyWith(
@@ -65,6 +91,10 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
         monto: event.monto,
         pin: event.pin,
       );
+      if (!result.isPending) {
+        _lastOperationSignature = null;
+        _lastIdDocumento = null;
+      }
       emit(
         state.copyWith(
           status: PurchaseFlowStatus.completed,
@@ -138,6 +168,8 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
 
   void _onReset(PurchaseResetEvent event, Emitter<PurchaseState> emit) {
     _inFlightLock = false;
+    _lastOperationSignature = null;
+    _lastIdDocumento = null;
     emit(const PurchaseState());
   }
 }

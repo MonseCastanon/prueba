@@ -703,6 +703,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                 labelText: 'Ocupación / Profesión *',
                                 options:
                                     OnboardingCatalogConstants.ocupacionesSinco,
+                                strictCatalog: true,
                                 enabled: !_saving,
                                 errorText:
                                     _fieldErrorFor('profile_ocupacion_field'),

@@ -242,6 +242,19 @@ void main() {
       expect(FormValidators.validateAccount('9080512384'), isNull);
       expect(FormValidators.validateReference('12'), isNotNull);
       expect(FormValidators.validateReference('5512345678'), isNull);
+      expect(
+        FormValidators.validateGeneralText(
+          'Abogado / Asesor Jurídico',
+          'La ocupación',
+        ),
+        isNull,
+      );
+      expect(
+        FormValidators.validateGeneralText('Enfermero(a)', 'La ocupación'),
+        isNull,
+      );
+      expect(FormValidators.validatePhone10('5512345678'), isNull);
+      expect(FormValidators.validatePhone10('12345'), isNotNull);
 
       expect(AppTheme.lightTheme.primaryColor, isNotNull);
       expect(AppColors.primary, isNotNull);
