@@ -38,6 +38,12 @@ class _RegisterPageState extends State<RegisterPage> {
       OnboardingCatalogConstants.estadosMexicoFallback;
   List<String> _municipiosCatalogo = const <String>[];
   List<String> _coloniasCatalogo = const <String>[];
+  List<String> _callesCatalogo =
+      OnboardingCatalogConstants.vialidadesSugeridas;
+  bool _verifyingCp = false;
+  bool _cpVerified = false;
+  String? _cpFeedbackMessage;
+  bool _cpFeedbackIsError = false;
 
   // 1. Datos Personales
   final TextEditingController _nombreCtrl = TextEditingController();
@@ -90,9 +96,16 @@ class _RegisterPageState extends State<RegisterPage> {
     }
     final List<String> remoteEstados =
         await sl<AuthRemoteDataSource>().fetchEstadosMexico();
-    if (mounted && remoteEstados.isNotEmpty) {
+    final List<String> remoteCalles =
+        await sl<AuthRemoteDataSource>().fetchCallesCatalogo();
+    if (mounted) {
       setState(() {
-        _estadosCatalogo = remoteEstados;
+        if (remoteEstados.isNotEmpty) {
+          _estadosCatalogo = remoteEstados;
+        }
+        if (remoteCalles.isNotEmpty) {
+          _callesCatalogo = remoteCalles;
+        }
       });
     }
   }
@@ -136,21 +149,50 @@ class _RegisterPageState extends State<RegisterPage> {
   Future<void> _onCodigoPostalChanged(String cpValue) async {
     _clearFieldError('reg_cp_field');
     final String cleanCp = cpValue.trim();
-    if (cleanCp.length != 5 || !sl.isRegistered<AuthRemoteDataSource>()) {
+    if (cleanCp.length != 5) {
+      setState(() {
+        _verifyingCp = false;
+        _cpVerified = false;
+        _cpFeedbackMessage = null;
+        _cpFeedbackIsError = false;
+        _estadoCtrl.clear();
+        _municipioCtrl.clear();
+        _coloniaCtrl.clear();
+        _coloniasCatalogo = const <String>[];
+      });
       return;
     }
+    if (!sl.isRegistered<AuthRemoteDataSource>()) {
+      return;
+    }
+    setState(() {
+      _verifyingCp = true;
+      _cpVerified = false;
+      _cpFeedbackMessage = null;
+      _cpFeedbackIsError = false;
+    });
     final List<Map<String, String>> items =
         await sl<AuthRemoteDataSource>().fetchInfoPorCodigoPostal(cleanCp);
-    if (!mounted || items.isEmpty) {
+    if (!mounted) {
+      return;
+    }
+    if (items.isEmpty) {
+      setState(() {
+        _verifyingCp = false;
+        _cpVerified = false;
+        _cpFeedbackIsError = true;
+        _cpFeedbackMessage =
+            'El código postal ingresado no existe o no pudo verificarse.';
+        _estadoCtrl.clear();
+        _municipioCtrl.clear();
+        _coloniaCtrl.clear();
+        _coloniasCatalogo = const <String>[];
+      });
       return;
     }
     final Map<String, String> first = items.first;
-    final String estadoResp = (first['estadoNombre'] ?? '')
-        .replaceAll(RegExp(r'[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]'), '')
-        .trim();
-    final String munResp = (first['municipioAlcaldia'] ?? '')
-        .replaceAll(RegExp(r'[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]'), '')
-        .trim();
+    final String estadoResp = (first['estadoNombre'] ?? '').trim();
+    final String munResp = (first['municipioAlcaldia'] ?? '').trim();
     final List<String> colonias = items
         .map((Map<String, String> m) => (m['colonia'] ?? '').trim())
         .where((String c) => c.isNotEmpty)
@@ -158,23 +200,48 @@ class _RegisterPageState extends State<RegisterPage> {
         .toList();
 
     setState(() {
+      _verifyingCp = false;
+      _cpVerified = true;
+      _cpFeedbackIsError = false;
+      _cpFeedbackMessage =
+          'Código postal verificado: $munResp, $estadoResp.';
       if (estadoResp.isNotEmpty) {
+        if (!_estadosCatalogo.contains(estadoResp)) {
+          _estadosCatalogo = <String>[estadoResp, ..._estadosCatalogo];
+        }
         _estadoCtrl.text = estadoResp;
       }
       if (munResp.isNotEmpty) {
+        if (!_municipiosCatalogo.contains(munResp)) {
+          _municipiosCatalogo = <String>[munResp, ..._municipiosCatalogo];
+        }
         _municipioCtrl.text = munResp;
       }
       _coloniasCatalogo = colonias;
       if (colonias.length == 1) {
         _coloniaCtrl.text = colonias.first;
+      } else if (!colonias.contains(_coloniaCtrl.text.trim())) {
+        _coloniaCtrl.clear();
       }
       if (_invalidFieldKey == 'reg_estado_field' ||
-          _invalidFieldKey == 'reg_municipio_field') {
+          _invalidFieldKey == 'reg_municipio_field' ||
+          _invalidFieldKey == 'reg_cp_field') {
         _invalidFieldKey = null;
       }
     });
     if (estadoResp.isNotEmpty) {
       await _onEstadoChanged(estadoResp);
+    }
+    final List<String> calles =
+        await sl<AuthRemoteDataSource>().fetchCallesCatalogo(
+      codigoPostal: cleanCp,
+      estado: estadoResp,
+      municipio: munResp,
+    );
+    if (mounted && calles.isNotEmpty) {
+      setState(() {
+        _callesCatalogo = calles;
+      });
     }
   }
 
@@ -401,32 +468,46 @@ class _RegisterPageState extends State<RegisterPage> {
       return null;
     }
     if (step == 3) {
-      final String? e1 = FormValidators.validateStreet(_calleCtrl.text);
-      if (e1 != null) return (e1, 'reg_calle_field');
+      final String? eCp = FormValidators.validatePostalCode(_cpCtrl.text);
+      if (eCp != null) return (eCp, 'reg_cp_field');
 
-      final String? e2 =
+      if (_verifyingCp) {
+        return (
+          'Espere mientras verificamos el código postal.',
+          'reg_cp_field',
+        );
+      }
+
+      if (!_cpVerified) {
+        return (
+          'El código postal debe verificarse correctamente para rellenar su domicilio.',
+          'reg_cp_field',
+        );
+      }
+
+      final String? eEstado = FormValidators.validateStateName(_estadoCtrl.text);
+      if (eEstado != null) return (eEstado, 'reg_estado_field');
+
+      final String? eMun =
+          FormValidators.validateMunicipalityName(_municipioCtrl.text);
+      if (eMun != null) return (eMun, 'reg_municipio_field');
+
+      final String? eCol =
+          FormValidators.validateGeneralText(_coloniaCtrl.text, 'La colonia');
+      if (eCol != null) return (eCol, 'reg_colonia_field');
+
+      final String? eCalle = FormValidators.validateStreet(_calleCtrl.text);
+      if (eCalle != null) return (eCalle, 'reg_calle_field');
+
+      final String? eExt =
           FormValidators.validateExtIntNumber(_numExteriorCtrl.text);
-      if (e2 != null) return (e2, 'reg_num_ext_field');
+      if (eExt != null) return (eExt, 'reg_num_ext_field');
 
-      final String? e3 = FormValidators.validateExtIntNumber(
+      final String? eInt = FormValidators.validateExtIntNumber(
         _numInteriorCtrl.text,
         required: false,
       );
-      if (e3 != null) return (e3, 'reg_num_int_field');
-
-      final String? e4 =
-          FormValidators.validateGeneralText(_coloniaCtrl.text, 'La colonia');
-      if (e4 != null) return (e4, 'reg_colonia_field');
-
-      final String? e5 =
-          FormValidators.validateMunicipalityName(_municipioCtrl.text);
-      if (e5 != null) return (e5, 'reg_municipio_field');
-
-      final String? e6 = FormValidators.validateStateName(_estadoCtrl.text);
-      if (e6 != null) return (e6, 'reg_estado_field');
-
-      final String? e7 = FormValidators.validatePostalCode(_cpCtrl.text);
-      if (e7 != null) return (e7, 'reg_cp_field');
+      if (eInt != null) return (eInt, 'reg_num_int_field');
 
       return null;
     }
@@ -933,7 +1014,9 @@ class _RegisterPageState extends State<RegisterPage> {
           fieldKey: const Key('reg_ocupacion_field'),
           controller: _ocupacionCtrl,
           labelText: 'Ocupación / Profesión *',
+          hintText: 'Seleccione su profesión del catálogo',
           options: OnboardingCatalogConstants.ocupacionesSinco,
+          strictCatalog: true,
           enabled: !loading,
           errorText: _fieldErrorFor('reg_ocupacion_field'),
           onChanged: (_) => _clearFieldError('reg_ocupacion_field'),
@@ -967,28 +1050,80 @@ class _RegisterPageState extends State<RegisterPage> {
       title = '3. Domicilio';
       subtitle = 'Dirección de residencia actual';
       fields = <Widget>[
-        TextFormField(
-          key: const Key('reg_cp_field'),
-          controller: _cpCtrl,
-          keyboardType: TextInputType.number,
-          inputFormatters: <TextInputFormatter>[
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(5),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            TextFormField(
+              key: const Key('reg_cp_field'),
+              controller: _cpCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(5),
+              ],
+              onChanged: _onCodigoPostalChanged,
+              decoration: InputDecoration(
+                labelText: 'Código postal (5 dígitos) *',
+                hintText: '03940',
+                errorText: _fieldErrorFor('reg_cp_field'),
+                suffixIcon: _verifyingCp
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : (_cpVerified
+                        ? const Icon(
+                            Icons.check_circle,
+                            color: AppColors.primary,
+                          )
+                        : null),
+              ),
+              enabled: !loading,
+            ),
+            if (_cpFeedbackMessage != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: _cpFeedbackIsError
+                      ? AppColors.dangerSoft
+                      : AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _cpFeedbackIsError
+                        ? AppColors.dangerBorder
+                        : AppColors.primaryBorder,
+                  ),
+                ),
+                child: Text(
+                  _cpFeedbackMessage!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _cpFeedbackIsError
+                        ? AppColors.danger
+                        : AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
           ],
-          onChanged: _onCodigoPostalChanged,
-          decoration: InputDecoration(
-            labelText: 'Código postal (5 dígitos) *',
-            errorText: _fieldErrorFor('reg_cp_field'),
-          ),
-          enabled: !loading,
         ),
         SearchableCatalogField(
           fieldKey: const Key('reg_estado_field'),
           controller: _estadoCtrl,
           labelText: 'Estado *',
+          hintText: 'Se rellena con el código postal',
           options: _estadosCatalogo,
-          enabled: !loading,
-          inputFormatters: _lettersOnlyFormatters,
+          strictCatalog: true,
+          enabled: !loading && _cpVerified,
           errorText: _fieldErrorFor('reg_estado_field'),
           onChanged: _onEstadoChanged,
         ),
@@ -996,9 +1131,10 @@ class _RegisterPageState extends State<RegisterPage> {
           fieldKey: const Key('reg_municipio_field'),
           controller: _municipioCtrl,
           labelText: 'Municipio o Alcaldía *',
+          hintText: 'Se rellena con el código postal',
           options: _municipiosCatalogo,
-          enabled: !loading,
-          inputFormatters: _lettersOnlyFormatters,
+          strictCatalog: true,
+          enabled: !loading && _cpVerified,
           errorText: _fieldErrorFor('reg_municipio_field'),
           onChanged: (_) => _clearFieldError('reg_municipio_field'),
         ),
@@ -1006,8 +1142,10 @@ class _RegisterPageState extends State<RegisterPage> {
           fieldKey: const Key('reg_colonia_field'),
           controller: _coloniaCtrl,
           labelText: 'Colonia *',
+          hintText: 'Seleccione del catálogo del código postal',
           options: _coloniasCatalogo,
-          enabled: !loading,
+          strictCatalog: true,
+          enabled: !loading && _cpVerified && _coloniasCatalogo.isNotEmpty,
           errorText: _fieldErrorFor('reg_colonia_field'),
           onChanged: (_) => _clearFieldError('reg_colonia_field'),
         ),
@@ -1015,7 +1153,9 @@ class _RegisterPageState extends State<RegisterPage> {
           fieldKey: const Key('reg_calle_field'),
           controller: _calleCtrl,
           labelText: 'Calle *',
-          options: OnboardingCatalogConstants.vialidadesSugeridas,
+          hintText: 'Seleccione una calle del catálogo',
+          options: _callesCatalogo,
+          strictCatalog: true,
           enabled: !loading,
           errorText: _fieldErrorFor('reg_calle_field'),
           onChanged: (_) => _clearFieldError('reg_calle_field'),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../domain/entities/transaction_result.dart';
 
-class TransactionResultPage extends StatelessWidget {
+class TransactionResultPage extends StatefulWidget {
   const TransactionResultPage({
     super.key,
     required this.result,
@@ -11,6 +11,78 @@ class TransactionResultPage extends StatelessWidget {
 
   final TransactionResult result;
   final VoidCallback onBackToCatalog;
+
+  @override
+  State<TransactionResultPage> createState() => _TransactionResultPageState();
+}
+
+class _TransactionResultPageState extends State<TransactionResultPage> {
+  bool _modalShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _modalShown) {
+        return;
+      }
+      _modalShown = true;
+      _showReceiptEmailModal();
+    });
+  }
+
+  Future<void> _showReceiptEmailModal() async {
+    final TransactionResult res = widget.result;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          key: const Key('receipt_email_modal'),
+          icon: const Icon(
+            Icons.mark_email_read_outlined,
+            color: AppColors.primary,
+            size: 36,
+          ),
+          title: const Text(
+            'Comprobante enviado al correo',
+            textAlign: TextAlign.center,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                res.isSuccess
+                    ? 'Tu comprobante de pago fue enviado correctamente a tu correo electrónico.'
+                    : 'Tu comprobante de pago (En proceso) fue enviado correctamente a tu correo electrónico.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'IDDocumento: ${res.idDocumento}\n'
+                'Estatus: ${res.isSuccess ? 'EXITOSA' : 'EN PROCESO'}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            ElevatedButton(
+              key: const Key('receipt_email_modal_accept'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Aceptar'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  TransactionResult get result => widget.result;
+  VoidCallback get onBackToCatalog => widget.onBackToCatalog;
 
   Widget _buildDetailTile({
     required String label,
@@ -158,18 +230,52 @@ class TransactionResultPage extends StatelessWidget {
                             color: AppColors.textSecondary,
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.primaryBorder),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.mark_email_read_outlined,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  result.isSuccess
+                                      ? 'Se envió el comprobante de pago a tu correo electrónico.'
+                                      : 'Se envió el comprobante de pago (En proceso) a tu correo electrónico.',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 12),
                         _buildDetailTile(
                           label: 'IDDocumento (Idempotencia)',
-                          value: 'IDDocumento: ${result.idDocumento}',
+                          value: result.idDocumento,
                         ),
                         _buildDetailTile(
                           label: 'Cuenta de cargo',
                           value: 'Cuenta: ${result.numeroCuenta}',
                         ),
                         _buildDetailTile(
-                          label: 'Referencia del servicio',
-                          value: 'Referencia: ${result.referencia}',
+                          label: 'Teléfono',
+                          value: 'Teléfono: ${result.referencia}',
                         ),
                         if (result.numAutorizacion != null)
                           _buildDetailTile(

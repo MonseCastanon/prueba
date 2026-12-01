@@ -14,7 +14,7 @@ interface ProfileEditFormProps {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[0-9]{10}$/
-const TEXT_FIELD_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$/
+const TEXT_FIELD_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()&-]+$/
 
 const ESTADO_CIVIL_OPTIONS: readonly {
   readonly value: EstadoCivil

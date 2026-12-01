@@ -382,6 +382,12 @@ void main() {
       expect(uuid.length, 36);
     });
 
+    test('generateIdDocumento produce formato DOC-YYYYMMDD-XXXXXXXX válido', () {
+      final String doc = PurchaseBloc.generateIdDocumento();
+      expect(doc, matches(RegExp(r'^DOC-\d{8}-[0-9A-F]{8}$')));
+      expect(doc.length, 21);
+    });
+
     blocTest<PurchaseBloc, PurchaseState>(
       'ante timeout de red NO reintenta el cobro y consulta /pagos-servicios/consulta',
       build: () {

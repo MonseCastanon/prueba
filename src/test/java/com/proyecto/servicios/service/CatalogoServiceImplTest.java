@@ -322,4 +322,47 @@ class CatalogoServiceImplTest {
         assertNotNull(respContiene);
         assertEquals("Jalisco", respContiene.getEstado());
     }
+
+    @Test
+    @DisplayName("Consulta código postal externo en formato SEPOMEX y normaliza Distrito Federal a Ciudad de México")
+    void testConsultarCodigoPostalSepomexExterno() {
+        com.proyecto.servicios.client.CodigosPostalesClient cpClient =
+                mock(com.proyecto.servicios.client.CodigosPostalesClient.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(catalogoService, "codigosPostalesClient", cpClient);
+
+        when(codigoPostalRepository.findByCodigoPostalAndActivoTrue("03940")).thenReturn(List.of());
+        when(cpClient.consultarCodigoPostalRaw("03940")).thenReturn("""
+                {
+                  "zip_codes": [
+                    {
+                      "d_codigo": "03940",
+                      "d_asenta": "Crédito Constructor",
+                      "d_mnpio": "Benito Juárez",
+                      "d_estado": "Distrito Federal"
+                    }
+                  ]
+                }
+                """);
+
+        List<com.proyecto.servicios.entity.sf.CodigoPostalCatalogo> res =
+                catalogoService.obtenerInformacionPorCodigoPostal("03940");
+
+        assertEquals(1, res.size());
+        assertEquals("Ciudad de México", res.get(0).getEstado().getNombre());
+        assertEquals("Benito Juárez", res.get(0).getMunicipioAlcaldia());
+        assertEquals("Crédito Constructor", res.get(0).getColonia());
+    }
+
+    @Test
+    @DisplayName("Catálogo de calles prioriza calles por código postal y agrega catálogo nacional")
+    void testObtenerCallesPorCodigoPostal() {
+        List<String> callesCp = catalogoService.obtenerCalles("03940", "Crédito Constructor", "Benito Juárez", "Ciudad de México");
+        assertNotNull(callesCp);
+        assertFalse(callesCp.isEmpty());
+        assertEquals("Av. Insurgentes Sur", callesCp.get(0));
+        assertTrue(callesCp.contains("Calle Minerva"));
+
+        List<String> callesGeneral = catalogoService.obtenerCalles(null, null, null, null);
+        assertTrue(callesGeneral.size() >= 50);
+    }
 }

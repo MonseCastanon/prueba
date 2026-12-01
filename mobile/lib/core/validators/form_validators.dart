@@ -12,11 +12,12 @@ class FormValidators {
   static final RegExp _rfcRegex = RegExp(r'^[A-ZÑ&]{4}[0-9]{6}[A-Z0-9]{3}$');
   static final RegExp _phone10Regex = RegExp(r'^[0-9]{10}$');
   static final RegExp _generalTextRegex =
-      RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$');
+      RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()&-]+$');
   static final RegExp _streetRegex =
-      RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#-]+$');
+      RegExp(r"^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#/()'-]+$");
   static final RegExp _extIntRegex = RegExp(r'^\d{1,5}$');
-  static final RegExp _stateRegex = RegExp(r'^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$');
+  static final RegExp _stateRegex =
+      RegExp(r"^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()'-]+$");
   static final RegExp _cpRegex = RegExp(r'^[0-9]{5}$');
   static final RegExp _strongPasswordRegex = RegExp(
     r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&._-])[A-Za-z\d@$!%*?&._-]{8,64}$',

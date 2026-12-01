@@ -9,6 +9,7 @@ import { AuthProvider } from '../../src/features/auth/context/AuthContext'
 import { LoginPage } from '../../src/features/auth/pages/LoginPage'
 import { RegisterPage } from '../../src/features/auth/pages/RegisterPage'
 import { authService } from '../../src/features/auth/services/authService'
+import { onboardingCatalogService } from '../../src/features/auth/services/onboardingCatalogService'
 import { MainLayout } from '../../src/shared/layouts/MainLayout'
 
 describe('authService HTTP calls', () => {
@@ -99,6 +100,21 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
   })
 
   it('valida campos del formulario de login antes de llamar al servidor', async () => {
+    vi.spyOn(onboardingCatalogService, 'getInfoPorCodigoPostal').mockResolvedValue([
+      {
+        id: 1,
+        codigoPostal: '03940',
+        municipioAlcaldia: 'Benito Juárez',
+        colonia: 'Crédito Constructor',
+        estadoNombre: 'Ciudad de México',
+        activo: true,
+      },
+    ])
+    vi.spyOn(onboardingCatalogService, 'getCallesCatalogo').mockResolvedValue([
+      'Av. Insurgentes Sur',
+      'Calle Minerva',
+    ])
+
     renderWithRouter('/login')
 
     fireEvent.click(screen.getByRole('button', { name: /Iniciar Sesión/i }))
@@ -136,7 +152,22 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
       })
       vi.spyOn(authService, 'logout').mockResolvedValue()
 
-      renderWithRouter('/login')
+      vi.spyOn(onboardingCatalogService, 'getInfoPorCodigoPostal').mockResolvedValue([
+      {
+        id: 1,
+        codigoPostal: '03940',
+        municipioAlcaldia: 'Benito Juárez',
+        colonia: 'Crédito Constructor',
+        estadoNombre: 'Ciudad de México',
+        activo: true,
+      },
+    ])
+    vi.spyOn(onboardingCatalogService, 'getCallesCatalogo').mockResolvedValue([
+      'Av. Insurgentes Sur',
+      'Calle Minerva',
+    ])
+
+    renderWithRouter('/login')
 
       fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
         target: { value: 'ana@empresa.com' },
@@ -225,6 +256,21 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
       mensaje: 'OTP enviado',
     })
 
+    vi.spyOn(onboardingCatalogService, 'getInfoPorCodigoPostal').mockResolvedValue([
+      {
+        id: 1,
+        codigoPostal: '03940',
+        municipioAlcaldia: 'Benito Juárez',
+        colonia: 'Crédito Constructor',
+        estadoNombre: 'Ciudad de México',
+        activo: true,
+      },
+    ])
+    vi.spyOn(onboardingCatalogService, 'getCallesCatalogo').mockResolvedValue([
+      'Av. Insurgentes Sur',
+      'Calle Minerva',
+    ])
+
     renderWithRouter('/login')
 
     fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
@@ -277,6 +323,21 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
         ],
       },
     })
+
+    vi.spyOn(onboardingCatalogService, 'getInfoPorCodigoPostal').mockResolvedValue([
+      {
+        id: 1,
+        codigoPostal: '03940',
+        municipioAlcaldia: 'Benito Juárez',
+        colonia: 'Crédito Constructor',
+        estadoNombre: 'Ciudad de México',
+        activo: true,
+      },
+    ])
+    vi.spyOn(onboardingCatalogService, 'getCallesCatalogo').mockResolvedValue([
+      'Av. Insurgentes Sur',
+      'Calle Minerva',
+    ])
 
     renderWithRouter('/login')
 
@@ -335,7 +396,7 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
       target: { value: '5512345678' },
     })
     fireEvent.change(screen.getByLabelText(/Ocupación \*/i), {
-      target: { value: 'Ingeniero de Software' },
+      target: { value: 'Abogado / Asesor Jurídico' },
     })
     fireEvent.change(screen.getByLabelText(/Empresa \*/i), {
       target: { value: 'Tech Solutions SA' },
@@ -345,27 +406,21 @@ describe('AuthGuard, LoginPage, 2FA y Conflicto de Sesión 409', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
 
-    // Paso 3 (75%): Domicilio
+    // Paso 3 (75%): Domicilio (CP verifica y autocompleta estado, municipio y colonia; calle desde catálogo)
     await waitFor(() => {
       expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
     })
+    fireEvent.change(screen.getByLabelText(/Código postal \(5 dígitos\) \*/i), {
+      target: { value: '03940' },
+    })
+    expect(
+      await screen.findByText(/Código postal verificado: Benito Juárez, Ciudad de México/i),
+    ).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/^Calle \*/i), {
       target: { value: 'Av. Insurgentes Sur' },
     })
     fireEvent.change(screen.getByLabelText(/Número exterior \*/i), {
       target: { value: '1602' },
-    })
-    fireEvent.change(screen.getByLabelText(/Colonia \*/i), {
-      target: { value: 'Credito Constructor' },
-    })
-    fireEvent.change(screen.getByLabelText(/Municipio o Alcaldía \*/i), {
-      target: { value: 'Benito Juarez' },
-    })
-    fireEvent.change(screen.getByLabelText(/^Estado \*/i), {
-      target: { value: 'Ciudad de Mexico' },
-    })
-    fireEvent.change(screen.getByLabelText(/Código postal \(5 dígitos\) \*/i), {
-      target: { value: '03940' },
     })
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
 

@@ -57,14 +57,30 @@ const CURP_PATTERN = /^[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[A-Z0-9]{2}$/
 const RFC_PATTERN = /^[A-ZÑ&]{4}[0-9]{6}[A-Z0-9]{3}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[0-9]{10}$/
-const TEXT_FIELD_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$/
-const STREET_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#-]+$/
+const TEXT_FIELD_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()&-]+$/
+const STREET_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#/()'-]+$/
 const EXT_INT_PATTERN = /^\d{1,5}$/
-const STATE_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$/
+const STATE_PATTERN = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()'-]+$/
 const CP_PATTERN = /^[0-9]{5}$/
 const PASSWORD_PATTERN =
   /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&._-])[A-Za-z\d@$!%*?&._-]{8,64}$/
 const PIN_PATTERN = /^\d{4,6}$/
+
+function normalizeForMatch(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+function matchFromCatalog(value: string, catalog: readonly string[]): string {
+  const clean = value.trim()
+  if (!clean) return ''
+  const target = normalizeForMatch(clean)
+  const found = catalog.find((item) => normalizeForMatch(item) === target)
+  return found ?? clean
+}
 
 function sanitizeLettersOnly(raw: string): string {
   return raw.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]/g, '').replace(/\s{2,}/g, ' ')
@@ -144,6 +160,15 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
   ])
   const [municipiosCatalogo, setMunicipiosCatalogo] = useState<string[]>([])
   const [coloniasCatalogo, setColoniasCatalogo] = useState<string[]>([])
+  const [callesCatalogo, setCallesCatalogo] = useState<string[]>([
+    ...CATALOGO_VIALIDADES_SUGERIDAS,
+  ])
+  const [verifyingCp, setVerifyingCp] = useState(false)
+  const [cpVerified, setCpVerified] = useState(false)
+  const [cpFeedback, setCpFeedback] = useState<{
+    readonly kind: 'success' | 'error'
+    readonly text: string
+  } | null>(null)
 
   // Paso 4: Seguridad
   const [password, setPassword] = useState('')
@@ -159,6 +184,11 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
         setEstadosCatalogo(list)
       }
     })
+    void onboardingCatalogService.getCallesCatalogo().then((list) => {
+      if (active && list.length > 0) {
+        setCallesCatalogo(list)
+      }
+    })
     return () => {
       active = false
     }
@@ -172,7 +202,13 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
         .getMunicipiosPorEstado(cleanEstado)
         .then((list) => {
           if (active) {
-            setMunicipiosCatalogo(list)
+            setMunicipiosCatalogo((prev) => {
+              const merged = new Set(list)
+              if (municipio.trim() && !merged.has(municipio.trim())) {
+                merged.add(municipio.trim())
+              }
+              return list.length > 0 ? Array.from(merged) : prev
+            })
           }
         })
     } else {
@@ -181,38 +217,97 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
     return () => {
       active = false
     }
-  }, [estado])
+  }, [estado, municipio])
 
   useEffect(() => {
     let active = true
     if (codigoPostal.length === 5) {
+      setVerifyingCp(true)
+      setCpVerified(false)
+      setCpFeedback(null)
       void onboardingCatalogService
         .getInfoPorCodigoPostal(codigoPostal)
         .then((items) => {
-          if (!active || items.length === 0) {
+          if (!active) {
+            return
+          }
+          if (items.length === 0) {
+            setCpVerified(false)
+            setEstado('')
+            setMunicipio('')
+            setColonia('')
+            setColoniasCatalogo([])
+            setCpFeedback({
+              kind: 'error',
+              text: 'El código postal ingresado no existe o no pudo verificarse.',
+            })
             return
           }
           const first = items[0]
-          if (first.estadoNombre) {
-            setEstado(sanitizeLettersOnly(first.estadoNombre))
+          const resolvedEstado = first.estadoNombre
+            ? matchFromCatalog(first.estadoNombre, estadosCatalogo)
+            : ''
+          const resolvedMunicipio = first.municipioAlcaldia?.trim() ?? ''
+
+          if (resolvedEstado) {
+            setEstadosCatalogo((prev) =>
+              prev.includes(resolvedEstado) ? prev : [resolvedEstado, ...prev],
+            )
+            setEstado(resolvedEstado)
           }
-          if (first.municipioAlcaldia) {
-            setMunicipio(sanitizeLettersOnly(first.municipioAlcaldia))
+          if (resolvedMunicipio) {
+            setMunicipiosCatalogo((prev) =>
+              prev.includes(resolvedMunicipio) ? prev : [resolvedMunicipio, ...prev],
+            )
+            setMunicipio(resolvedMunicipio)
           }
+
           const uniqueColonias = Array.from(
-            new Set(items.map((i) => i.colonia).filter(Boolean)),
+            new Set(items.map((i) => i.colonia.trim()).filter(Boolean)),
           )
           setColoniasCatalogo(uniqueColonias)
           if (uniqueColonias.length === 1) {
             setColonia(uniqueColonias[0])
+          } else {
+            setColonia((prev) => (uniqueColonias.includes(prev) ? prev : ''))
+          }
+
+          setCpVerified(true)
+          setCpFeedback({
+            kind: 'success',
+            text: `Código postal verificado: ${resolvedMunicipio}, ${resolvedEstado}.`,
+          })
+
+          void onboardingCatalogService
+            .getCallesCatalogo({
+              codigoPostal,
+              estado: resolvedEstado,
+              municipio: resolvedMunicipio,
+            })
+            .then((calles) => {
+              if (active && calles.length > 0) {
+                setCallesCatalogo(calles)
+              }
+            })
+        })
+        .finally(() => {
+          if (active) {
+            setVerifyingCp(false)
           }
         })
     } else {
+      setVerifyingCp(false)
+      setCpVerified(false)
+      setCpFeedback(null)
+      setEstado('')
+      setMunicipio('')
+      setColonia('')
       setColoniasCatalogo([])
     }
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codigoPostal])
 
   const clearFieldError = (fieldKey: string) => {
@@ -379,10 +474,51 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
   }
 
   const validateStep3 = (): { message: string; field: string } | null => {
+    const cleanCp = codigoPostal.trim()
+    if (!CP_PATTERN.test(cleanCp)) {
+      return {
+        message: 'El código postal debe contener exactamente 5 dígitos numéricos.',
+        field: 'reg-cp',
+      }
+    }
+    if (verifyingCp) {
+      return {
+        message: 'Espere un momento mientras verificamos el código postal.',
+        field: 'reg-cp',
+      }
+    }
+    if (!cpVerified) {
+      return {
+        message:
+          'El código postal debe verificarse correctamente para rellenar su estado, municipio y colonia.',
+        field: 'reg-cp',
+      }
+    }
+    const cleanEstado = estado.trim()
+    if (!cleanEstado || !STATE_PATTERN.test(cleanEstado)) {
+      return {
+        message: 'Debe seleccionar un estado del catálogo.',
+        field: 'reg-estado',
+      }
+    }
+    const cleanMunicipio = municipio.trim()
+    if (!cleanMunicipio || !STATE_PATTERN.test(cleanMunicipio)) {
+      return {
+        message: 'Debe seleccionar un municipio o alcaldía del catálogo.',
+        field: 'reg-municipio',
+      }
+    }
+    const cleanColonia = colonia.trim()
+    if (!cleanColonia || !STREET_PATTERN.test(cleanColonia)) {
+      return {
+        message: 'Debe seleccionar una colonia del catálogo correspondiente al código postal.',
+        field: 'reg-colonia',
+      }
+    }
     const cleanCalle = calle.trim()
     if (!cleanCalle || !STREET_PATTERN.test(cleanCalle)) {
       return {
-        message: 'La calle del domicilio es obligatoria.',
+        message: 'Debe seleccionar una calle del catálogo de vialidades.',
         field: 'reg-calle',
       }
     }
@@ -415,35 +551,6 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
             'El número interior debe contener únicamente dígitos numéricos (1 a 99999).',
           field: 'reg-num-int',
         }
-      }
-    }
-    const cleanColonia = colonia.trim()
-    if (!cleanColonia || !TEXT_FIELD_PATTERN.test(cleanColonia)) {
-      return {
-        message: 'La colonia es obligatoria.',
-        field: 'reg-colonia',
-      }
-    }
-    const cleanEstado = estado.trim()
-    if (!cleanEstado || !STATE_PATTERN.test(cleanEstado)) {
-      return {
-        message: 'El estado es obligatorio y solo debe contener letras.',
-        field: 'reg-estado',
-      }
-    }
-    const cleanMunicipio = municipio.trim()
-    if (!cleanMunicipio || !STATE_PATTERN.test(cleanMunicipio)) {
-      return {
-        message:
-          'El municipio o alcaldía es obligatorio y solo debe contener letras.',
-        field: 'reg-municipio',
-      }
-    }
-    const cleanCp = codigoPostal.trim()
-    if (!CP_PATTERN.test(cleanCp)) {
-      return {
-        message: 'El código postal debe contener exactamente 5 dígitos numéricos.',
-        field: 'reg-cp',
       }
     }
     return null
@@ -945,27 +1052,26 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
               </div>
               <div className="form-group">
                 <label htmlFor="reg-ocupacion">Ocupación *</label>
-                <input
+                <select
                   id="reg-ocupacion"
-                  type="text"
-                  list="catalogo-ocupaciones-sinco"
                   value={ocupacion}
                   onChange={(e) => {
                     setOcupacion(e.target.value)
                     clearFieldError('reg-ocupacion')
                   }}
-                  placeholder="Seleccione o escriba su profesión..."
                   aria-invalid={invalidField === 'reg-ocupacion'}
                   className={
                     invalidField === 'reg-ocupacion' ? 'input-error' : undefined
                   }
                   required
-                />
-                <datalist id="catalogo-ocupaciones-sinco">
+                >
+                  <option value="">Seleccione su profesión del catálogo...</option>
                   {CATALOGO_OCUPACIONES_SINCO.map((item) => (
-                    <option key={item} value={item} />
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-empresa">Empresa *</label>
@@ -1014,7 +1120,7 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
               3. {activeMeta.title} — {activeMeta.subtitle}
             </legend>
             <div className="register-grid">
-              <div className="form-group">
+              <div className="form-group form-group-full">
                 <label htmlFor="reg-cp">Código postal (5 dígitos) *</label>
                 <input
                   id="reg-cp"
@@ -1027,100 +1133,134 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                     clearFieldError('reg-cp')
                   }}
                   placeholder="03940"
-                  aria-invalid={invalidField === 'reg-cp'}
-                  className={invalidField === 'reg-cp' ? 'input-error' : undefined}
+                  aria-invalid={invalidField === 'reg-cp' || cpFeedback?.kind === 'error'}
+                  className={
+                    invalidField === 'reg-cp' || cpFeedback?.kind === 'error'
+                      ? 'input-error'
+                      : undefined
+                  }
                   required
                 />
+                {verifyingCp && (
+                  <span className="field-helper-text">
+                    Verificando código postal...
+                  </span>
+                )}
+                {!verifyingCp && cpFeedback && (
+                  <span
+                    role={cpFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={
+                      cpFeedback.kind === 'error'
+                        ? 'form-validation-error'
+                        : 'success-alert'
+                    }
+                    style={{ marginTop: '0.4rem', display: 'block' }}
+                  >
+                    {cpFeedback.text}
+                  </span>
+                )}
               </div>
               <div className="form-group">
                 <label htmlFor="reg-estado">Estado *</label>
-                <input
+                <select
                   id="reg-estado"
-                  type="text"
-                  list="catalogo-estados-mexico"
                   value={estado}
                   onChange={(e) => {
-                    setEstado(sanitizeLettersOnly(e.target.value))
+                    setEstado(e.target.value)
                     clearFieldError('reg-estado')
                   }}
-                  placeholder="Seleccione o escriba el estado"
+                  disabled={loading || !cpVerified}
                   aria-invalid={invalidField === 'reg-estado'}
                   className={invalidField === 'reg-estado' ? 'input-error' : undefined}
                   required
-                />
-                <datalist id="catalogo-estados-mexico">
+                >
+                  <option value="">
+                    {cpVerified
+                      ? 'Seleccione el estado...'
+                      : 'Ingrese un código postal válido primero'}
+                  </option>
                   {estadosCatalogo.map((item) => (
-                    <option key={item} value={item} />
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-municipio">Municipio o Alcaldía *</label>
-                <input
+                <select
                   id="reg-municipio"
-                  type="text"
-                  list="catalogo-municipios-estado"
                   value={municipio}
                   onChange={(e) => {
-                    setMunicipio(sanitizeLettersOnly(e.target.value))
+                    setMunicipio(e.target.value)
                     clearFieldError('reg-municipio')
                   }}
-                  placeholder="Seleccione o escriba el municipio"
+                  disabled={loading || !cpVerified}
                   aria-invalid={invalidField === 'reg-municipio'}
                   className={
                     invalidField === 'reg-municipio' ? 'input-error' : undefined
                   }
                   required
-                />
-                <datalist id="catalogo-municipios-estado">
+                >
+                  <option value="">
+                    {cpVerified
+                      ? 'Seleccione el municipio...'
+                      : 'Se rellena con el código postal'}
+                  </option>
                   {municipiosCatalogo.map((item) => (
-                    <option key={item} value={item} />
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-colonia">Colonia *</label>
-                <input
+                <select
                   id="reg-colonia"
-                  type="text"
-                  list="catalogo-colonias-cp"
                   value={colonia}
                   onChange={(e) => {
                     setColonia(e.target.value)
                     clearFieldError('reg-colonia')
                   }}
-                  placeholder="Crédito Constructor"
+                  disabled={loading || !cpVerified || coloniasCatalogo.length === 0}
                   aria-invalid={invalidField === 'reg-colonia'}
                   className={invalidField === 'reg-colonia' ? 'input-error' : undefined}
                   required
-                />
-                <datalist id="catalogo-colonias-cp">
+                >
+                  <option value="">
+                    {cpVerified
+                      ? 'Seleccione la colonia del código postal...'
+                      : 'Se rellena con el código postal'}
+                  </option>
                   {coloniasCatalogo.map((item) => (
-                    <option key={item} value={item} />
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-calle">Calle *</label>
-                <input
+                <select
                   id="reg-calle"
-                  type="text"
-                  list="catalogo-calles-sugeridas"
                   value={calle}
                   onChange={(e) => {
                     setCalle(e.target.value)
                     clearFieldError('reg-calle')
                   }}
-                  placeholder="Av. Insurgentes Sur"
+                  disabled={loading}
                   aria-invalid={invalidField === 'reg-calle'}
                   className={invalidField === 'reg-calle' ? 'input-error' : undefined}
                   required
-                />
-                <datalist id="catalogo-calles-sugeridas">
-                  {CATALOGO_VIALIDADES_SUGERIDAS.map((item) => (
-                    <option key={item} value={item} />
+                >
+                  <option value="">Seleccione una calle del catálogo...</option>
+                  {callesCatalogo.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="reg-num-ext">Número exterior *</label>

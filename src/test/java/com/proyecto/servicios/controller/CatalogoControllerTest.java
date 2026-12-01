@@ -99,4 +99,24 @@ class CatalogoControllerTest {
                 .andExpect(jsonPath("$.datos.totalMunicipios").value(2))
                 .andExpect(jsonPath("$.datos.municipios[0]").value("Guadalajara"));
     }
+
+    @Test
+    @DisplayName("GET y POST /catalogos/calles devuelven el catálogo de vialidades")
+    void testConsultarCalles() throws Exception {
+        when(catalogoService.obtenerCalles(null, null, null, null))
+                .thenReturn(List.of("Av. Insurgentes Sur", "Av. Paseo de la Reforma"));
+        when(catalogoService.obtenerCalles("03940", null, null, null))
+                .thenReturn(List.of("Av. Insurgentes Sur", "Calle Minerva"));
+
+        mockMvc.perform(get("/catalogos/calles").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos[0]").value("Av. Insurgentes Sur"));
+
+        mockMvc.perform(post("/catalogos/calles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codigoPostal\":\"03940\"}")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos[1]").value("Calle Minerva"));
+    }
 }

@@ -31,10 +31,35 @@ export interface UsePurchaseReturn {
 }
 
 function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
+  const now = new Date()
+  const yyyy = String(now.getFullYear())
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+
+  const bytes = new Uint8Array(4)
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    const seed = Date.now()
+    bytes[0] = (seed >>> 24) & 0xff
+    bytes[1] = (seed >>> 16) & 0xff
+    bytes[2] = (seed >>> 8) & 0xff
+    bytes[3] = seed & 0xff
   }
-  return `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()
+  return `DOC-${yyyy}${mm}${dd}-${hex}`
+}
+
+function buildOperationSignature(input: ExecutePurchaseInput): string {
+  return [
+    input.numeroCuenta.trim(),
+    input.idServicio,
+    input.idProducto,
+    input.referencia.trim(),
+    Number(input.monto).toFixed(2),
+  ].join('|')
 }
 
 export function usePurchase(): UsePurchaseReturn {
@@ -44,6 +69,7 @@ export function usePurchase(): UsePurchaseReturn {
   const [currentIdDocumento, setCurrentIdDocumento] = useState<string | null>(null)
 
   const inFlightLockRef = useRef(false)
+  const lastOperationRef = useRef<{ signature: string; idDocumento: string } | null>(null)
 
   const verifyStatus = useCallback(
     async (idDocumentoParam?: string, numeroCuenta?: string): Promise<void> => {
@@ -79,7 +105,12 @@ export function usePurchase(): UsePurchaseReturn {
       setError(null)
       setResult(null)
 
-      const idDocumento = generateIdempotencyKey()
+      const signature = buildOperationSignature(input)
+      const idDocumento =
+        lastOperationRef.current && lastOperationRef.current.signature === signature
+          ? lastOperationRef.current.idDocumento
+          : generateIdempotencyKey()
+      lastOperationRef.current = { signature, idDocumento }
       setCurrentIdDocumento(idDocumento)
 
       const payload: PagoServicioRequest = {
@@ -96,6 +127,9 @@ export function usePurchase(): UsePurchaseReturn {
         const response = await purchaseService.executePurchase(payload)
         setResult(response)
         setStatus('COMPLETED')
+        if (response.estado === 'EXITOSA' || response.estado === 'REVERSADA' || response.estado === 'RECHAZADA') {
+          lastOperationRef.current = null
+        }
         return response
       } catch (err: unknown) {
         if (axios.isAxiosError(err) && err.response?.status === 422) {
@@ -103,6 +137,7 @@ export function usePurchase(): UsePurchaseReturn {
           if (body?.datos) {
             setResult(body.datos)
             setStatus('COMPLETED')
+            lastOperationRef.current = null
             return body.datos
           }
         }
@@ -138,6 +173,7 @@ export function usePurchase(): UsePurchaseReturn {
 
   const resetPurchase = useCallback(() => {
     inFlightLockRef.current = false
+    lastOperationRef.current = null
     setStatus('IDLE')
     setResult(null)
     setError(null)

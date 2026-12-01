@@ -25,9 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @SuppressWarnings({"java:S120", "squid:S120"})
@@ -207,6 +209,100 @@ public class CatalogoServiceImpl implements CatalogoService {
         return list;
     }
 
+    private static final Map<String, List<String>> CALLES_POR_CP = Map.of(
+            "03940", List.of("Av. Insurgentes Sur", "Calle Minerva", "Calle Febo", "Calle Mercaderes", "Calle Sagredo", "Calle Barranca del Muerto", "Av. Revolución"),
+            "06000", List.of("Av. Francisco I. Madero", "Calle 5 de Mayo", "Calle Tacuba", "Av. 16 de Septiembre", "Calle Donceles", "Calle República de Guatemala", "Av. Juárez"),
+            "01000", List.of("Av. Revolución", "Av. Altavista", "Calle de la Amargura", "Av. Insurgentes Sur", "Calle Frontera", "Av. de la Paz"),
+            "44100", List.of("Av. Juárez", "Av. Hidalgo", "Av. 16 de Septiembre", "Paseo Alcalde", "Calle Morelos", "Calle Pedro Moreno", "Av. Vallarta"),
+            "64000", List.of("Av. Constitución", "Av. Benito Juárez", "Calle Morelos", "Av. Padre Mier", "Calle Zaragoza", "Av. Pino Suárez", "Av. Madero")
+    );
+
+    private static final List<String> CATALOGO_CALLES_NACIONAL = List.of(
+            "Av. Insurgentes Sur",
+            "Av. Insurgentes Norte",
+            "Av. Paseo de la Reforma",
+            "Av. Universidad",
+            "Av. Revolución",
+            "Av. Chapultepec",
+            "Av. División del Norte",
+            "Av. Constituyentes",
+            "Av. Patriotismo",
+            "Av. Lázaro Cárdenas",
+            "Av. Vallarta",
+            "Av. Adolfo López Mateos",
+            "Av. Juárez",
+            "Av. Hidalgo",
+            "Av. Morelos",
+            "Av. Independencia",
+            "Av. 16 de Septiembre",
+            "Av. 5 de Mayo",
+            "Av. 20 de Noviembre",
+            "Av. Madero",
+            "Av. Benito Juárez",
+            "Av. Álvaro Obregón",
+            "Av. Cuauhtémoc",
+            "Av. Coyoacán",
+            "Av. Miguel Ángel de Quevedo",
+            "Av. Félix Cuevas",
+            "Av. Xola",
+            "Av. Viaducto Miguel Alemán",
+            "Av. Río Churubusco",
+            "Av. Río Mixcoac",
+            "Av. Periférico Sur",
+            "Av. Periférico Norte",
+            "Av. Constitución",
+            "Av. Garza Sada",
+            "Av. Paseo de los Leones",
+            "Av. Las Américas",
+            "Av. Patria",
+            "Av. López Portillo",
+            "Calz. de Tlalpan",
+            "Calz. Ignacio Zaragoza",
+            "Calz. México-Tacuba",
+            "Calz. de Guadalupe",
+            "Blvd. Manuel Ávila Camacho",
+            "Blvd. Adolfo López Mateos",
+            "Blvd. Adolfo Ruiz Cortines",
+            "Blvd. Bernardo Quintana",
+            "Blvd. Díaz Ordaz",
+            "Blvd. Miguel Alemán",
+            "Calle Francisco I. Madero",
+            "Calle Miguel Hidalgo",
+            "Calle Benito Juárez",
+            "Calle Morelos",
+            "Calle Independencia",
+            "Calle Ignacio Allende",
+            "Calle Mariano Matamoros",
+            "Calle Vicente Guerrero",
+            "Calle Emiliano Zapata",
+            "Calle Francisco Villa",
+            "Calle Venustiano Carranza",
+            "Calle Ignacio Zaragoza",
+            "Calle Melchor Ocampo",
+            "Calle José María Pino Suárez",
+            "Calle Niños Héroes",
+            "Calle Reforma",
+            "Calle Libertad",
+            "Calle Progreso",
+            "Calle Aldama",
+            "Calle Abasolo",
+            "Calle Galeana",
+            "Calle Rayón"
+    );
+
+    @Override
+    public List<String> obtenerCalles(String codigoPostal, String colonia, String municipio, String estado) {
+        Set<String> resultado = new LinkedHashSet<>();
+        if (codigoPostal != null) {
+            List<String> porCp = CALLES_POR_CP.get(codigoPostal.trim());
+            if (porCp != null) {
+                resultado.addAll(porCp);
+            }
+        }
+        resultado.addAll(CATALOGO_CALLES_NACIONAL);
+        return new ArrayList<>(resultado);
+    }
+
     private List<CodigoPostalCatalogo> consultarCodigoPostalExterno(String codigoPostal) {
         if (codigosPostalesClient == null) {
             return List.of();
@@ -217,27 +313,67 @@ public class CatalogoServiceImpl implements CatalogoService {
                 return List.of();
             }
             JsonNode root = objectMapper.readTree(raw);
-            String estado = root.path("estado").asText("").trim();
-            String municipio = root.path("municipio").asText("").trim();
-            if (estado.isEmpty() || municipio.isEmpty()) {
-                return List.of();
+            List<CodigoPostalCatalogo> sepomexList = parsearRespuestaSepomex(root, codigoPostal);
+            if (!sepomexList.isEmpty()) {
+                return sepomexList;
             }
-            EstadoCatalogo estadoCat = EstadoCatalogo.builder().nombre(estado).build();
-            List<CodigoPostalCatalogo> resultado = new ArrayList<>();
-            JsonNode colonias = root.path("colonias");
-            if (colonias.isArray()) {
-                for (JsonNode c : colonias) {
-                    resultado.add(construirCp(estadoCat, codigoPostal, municipio, c.asText("").trim()));
-                }
-            }
-            if (resultado.isEmpty()) {
-                resultado.add(construirCp(estadoCat, codigoPostal, municipio, ""));
-            }
-            return resultado;
+            return parsearRespuestaSimple(root, codigoPostal);
         } catch (Exception e) {
             log.warn("No fue posible consultar la API externa de códigos postales para {}: {}", codigoPostal, e.getMessage());
             return List.of();
         }
+    }
+
+    private List<CodigoPostalCatalogo> parsearRespuestaSepomex(JsonNode root, String codigoPostal) {
+        JsonNode zipCodes = root.path("zip_codes");
+        if (!zipCodes.isArray() || zipCodes.isEmpty()) {
+            return List.of();
+        }
+        List<CodigoPostalCatalogo> resultado = new ArrayList<>();
+        for (JsonNode item : zipCodes) {
+            String estado = normalizarNombreEstado(item.path("d_estado").asText("").trim());
+            String municipio = item.path("d_mnpio").asText("").trim();
+            String colonia = item.path("d_asenta").asText("").trim();
+            if (!estado.isEmpty() && !municipio.isEmpty()) {
+                EstadoCatalogo estadoCat = EstadoCatalogo.builder().nombre(estado).build();
+                resultado.add(construirCp(estadoCat, codigoPostal, municipio, colonia));
+            }
+        }
+        return resultado;
+    }
+
+    private List<CodigoPostalCatalogo> parsearRespuestaSimple(JsonNode root, String codigoPostal) {
+        String estado = normalizarNombreEstado(root.path("estado").asText("").trim());
+        String municipio = root.path("municipio").asText("").trim();
+        if (estado.isEmpty() || municipio.isEmpty()) {
+            return List.of();
+        }
+        EstadoCatalogo estadoCat = EstadoCatalogo.builder().nombre(estado).build();
+        List<CodigoPostalCatalogo> resultado = new ArrayList<>();
+        JsonNode colonias = root.path("colonias");
+        if (colonias.isArray()) {
+            for (JsonNode c : colonias) {
+                resultado.add(construirCp(estadoCat, codigoPostal, municipio, c.asText("").trim()));
+            }
+        }
+        if (resultado.isEmpty()) {
+            resultado.add(construirCp(estadoCat, codigoPostal, municipio, ""));
+        }
+        return resultado;
+    }
+
+    private String normalizarNombreEstado(String estadoRaw) {
+        if (estadoRaw == null || estadoRaw.isBlank()) {
+            return "";
+        }
+        String norm = normalizar(estadoRaw);
+        if ("distrito federal".equals(norm) || "ciudad de mexico".equals(norm)) {
+            return "Ciudad de México";
+        }
+        if ("mexico".equals(norm) || "estado de mexico".equals(norm)) {
+            return "Estado de México";
+        }
+        return estadoRaw.trim();
     }
 
     private CodigoPostalCatalogo construirCp(EstadoCatalogo estado, String cp, String municipio, String colonia) {

@@ -3,10 +3,12 @@ class ApiConstants {
 
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8080',
+    defaultValue: 'https://core-bancario.onrender.com',
   );
 
   static const List<String> fallbackBaseUrls = <String>[
+    'https://core-bancario.onrender.com',
+    'http://localhost:8080',
     'http://172.16.12.141:8080',
     'http://10.0.2.2:8080',
     'http://192.168.137.1:8080',
@@ -22,11 +24,13 @@ class ApiConstants {
   static const String logoutEndpoint = '/auth/logout';
   static const String registerClientEndpoint = '/clientes';
   static const String consultClientEndpoint = '/clientes/consulta';
+  static const String consultAccountsEndpoint = '/cuentas/consulta';
   static const String patchClientEndpoint = '/clientes';
   static const String catalogEstadosEndpoint = '/catalogos/estados';
   static const String catalogMunicipiosPorEstadoEndpoint =
       '/catalogos/estados/municipios';
   static const String catalogCodigoPostalEndpoint = '/catalogos/codigo-postal';
+  static const String catalogCallesEndpoint = '/catalogos/calles';
   static const String sendRegistrationEmailCodeEndpoint =
       '/auth/registro/correo/enviar-codigo';
   static const String verifyRegistrationEmailCodeEndpoint =

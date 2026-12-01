@@ -147,8 +147,8 @@ class IntegracionE2ETest {
                 .fecha(OffsetDateTime.now()).build());
 
         transaccionRepository = mock(TransaccionRepository.class);
-        when(transaccionRepository.findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                anyLong(), any(EstadoTransaccion.class), any(Pageable.class))).thenAnswer(inv -> {
+        when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                anyLong(), any(Pageable.class))).thenAnswer(inv -> {
             Long usuarioId = inv.getArgument(0);
             List<Transaccion> propias = usuarioId == 1L ? List.of(transaccionExitosa()) : List.of();
             return new PageImpl<>(propias, PageRequest.of(0, 10), propias.size());
@@ -218,8 +218,8 @@ class IntegracionE2ETest {
                 .andExpect(jsonPath("$.datos.contenido.length()").value(1))
                 .andExpect(jsonPath("$.datos.contenido[0].autorizacionProveedor").value("AUT-1"))
                 .andExpect(jsonPath("$.datos.contenido[0].descripcionProducto").value("Recarga Telcel $100"));
-        verify(transaccionRepository).findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                eq(1L), eq(EstadoTransaccion.EXITOSA), any(Pageable.class));
+        verify(transaccionRepository).findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                eq(1L), any(Pageable.class));
     }
 
     @Test
@@ -260,8 +260,8 @@ class IntegracionE2ETest {
                         .header("Authorization", "Bearer " + tokenOtro))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.datos.contenido.length()").value(0));
-        verify(transaccionRepository).findByCuentaClienteUsuarioIdAndEstadoOrderByFechaEnvioDesc(
-                eq(2L), eq(EstadoTransaccion.EXITOSA), any(Pageable.class));
+        verify(transaccionRepository).findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
+                eq(2L), any(Pageable.class));
     }
 
     @Test

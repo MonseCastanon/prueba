@@ -54,7 +54,7 @@ export function CheckoutSummary({
           <dd>{product.servicio}</dd>
         </div>
         <div className="summary-row">
-          <dt>Referencia / Destino:</dt>
+          <dt>Número de teléfono:</dt>
           <dd className="summary-mono">{referencia || '—'}</dd>
         </div>
         <div className="summary-row">

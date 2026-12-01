@@ -143,6 +143,7 @@ export const CATALOGO_OCUPACIONES_SINCO: readonly string[] = [
 
 export const CATALOGO_VIALIDADES_SUGERIDAS: readonly string[] = [
   'Av. Insurgentes Sur',
+  'Av. Insurgentes Norte',
   'Av. Paseo de la Reforma',
   'Av. Universidad',
   'Av. Revolución',
@@ -152,16 +153,65 @@ export const CATALOGO_VIALIDADES_SUGERIDAS: readonly string[] = [
   'Av. Patriotismo',
   'Av. Lázaro Cárdenas',
   'Av. Vallarta',
-  'Av. López Mateos',
+  'Av. Adolfo López Mateos',
   'Av. Juárez',
+  'Av. Hidalgo',
+  'Av. Morelos',
+  'Av. Independencia',
+  'Av. 16 de Septiembre',
+  'Av. 5 de Mayo',
+  'Av. 20 de Noviembre',
+  'Av. Madero',
+  'Av. Benito Juárez',
+  'Av. Álvaro Obregón',
+  'Av. Cuauhtémoc',
+  'Av. Coyoacán',
+  'Av. Miguel Ángel de Quevedo',
+  'Av. Félix Cuevas',
+  'Av. Xola',
+  'Av. Viaducto Miguel Alemán',
+  'Av. Río Churubusco',
+  'Av. Río Mixcoac',
+  'Av. Periférico Sur',
+  'Av. Periférico Norte',
+  'Av. Constitución',
+  'Av. Garza Sada',
+  'Av. Paseo de los Leones',
+  'Av. Las Américas',
+  'Av. Patria',
+  'Av. López Portillo',
   'Calz. de Tlalpan',
+  'Calz. Ignacio Zaragoza',
+  'Calz. México-Tacuba',
+  'Calz. de Guadalupe',
   'Blvd. Manuel Ávila Camacho',
   'Blvd. Adolfo López Mateos',
+  'Blvd. Adolfo Ruiz Cortines',
+  'Blvd. Bernardo Quintana',
+  'Blvd. Díaz Ordaz',
+  'Blvd. Miguel Alemán',
   'Calle Francisco I. Madero',
   'Calle Miguel Hidalgo',
   'Calle Benito Juárez',
   'Calle Morelos',
   'Calle Independencia',
+  'Calle Ignacio Allende',
+  'Calle Mariano Matamoros',
+  'Calle Vicente Guerrero',
+  'Calle Emiliano Zapata',
+  'Calle Francisco Villa',
+  'Calle Venustiano Carranza',
+  'Calle Ignacio Zaragoza',
+  'Calle Melchor Ocampo',
+  'Calle José María Pino Suárez',
+  'Calle Niños Héroes',
+  'Calle Reforma',
+  'Calle Libertad',
+  'Calle Progreso',
+  'Calle Aldama',
+  'Calle Abasolo',
+  'Calle Galeana',
+  'Calle Rayón',
 ]
 
 export const onboardingCatalogService = {
@@ -223,5 +273,26 @@ export const onboardingCatalogService = {
 
   async getOcupacionesCatalogo(): Promise<string[]> {
     return [...CATALOGO_OCUPACIONES_SINCO]
+  },
+
+  async getCallesCatalogo(filtro?: {
+    readonly codigoPostal?: string
+    readonly colonia?: string
+    readonly municipio?: string
+    readonly estado?: string
+  }): Promise<string[]> {
+    try {
+      const response = await axiosClient.post<ApiResponse<string[]>>(
+        '/catalogos/calles',
+        filtro ?? {},
+      )
+      const list = response.data?.datos ?? []
+      if (list.length > 0) {
+        return [...list]
+      }
+    } catch {
+      // Fallback local si el endpoint de calles no responde
+    }
+    return [...CATALOGO_VIALIDADES_SUGERIDAS]
   },
 }

@@ -4,8 +4,10 @@ import com.proyecto.servicios.client.GestoPagoSendTxClient;
 import com.proyecto.servicios.entity.sf.Transaccion;
 import com.proyecto.servicios.enums.AccionTransaccion;
 import com.proyecto.servicios.enums.EstadoTransaccion;
+import com.proyecto.servicios.model.PagoServicioResponse;
 import com.proyecto.servicios.model.gestopago.xml.GestoPagoConfirmTxResponse;
 import com.proyecto.servicios.repositorys.sf.TransaccionRepository;
+import com.proyecto.servicios.service.ComprobantePagoCorreoService;
 import com.proyecto.servicios.service.ConciliacionService;
 import com.proyecto.servicios.service.GestoPagoRespuestaClassifier;
 import com.proyecto.servicios.service.GestoPagoTokenProvider;
@@ -13,6 +15,7 @@ import com.proyecto.servicios.service.PagoTxService;
 import com.proyecto.servicios.util.JaxbXmlParserUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -31,6 +34,9 @@ public class ConciliacionServiceImpl implements ConciliacionService {
     private final PagoTxService pagoTxService;
     private final TransaccionRepository transaccionRepository;
     private final GestoPagoTokenProvider tokenProvider;
+
+    @Autowired(required = false)
+    private ComprobantePagoCorreoService comprobantePagoCorreoService;
 
     @Override
     public void conciliarTransaccion(Transaccion tx) {
@@ -88,6 +94,7 @@ public class ConciliacionServiceImpl implements ConciliacionService {
                     resp.getIdTx(),
                     resp.getMensaje() != null ? resp.getMensaje().getCodigo() : "06"
             );
+            enviarComprobanteConciliado(tx, resp);
         } else if (accion == AccionTransaccion.REVERSAR_SALDO) {
             String texto = resp.getMensaje() != null ? resp.getMensaje().getTexto() : "Transacción no aplicada (Código 70)";
             log.info("Conciliación determinó que la transacción {} NO fue aplicada. Reversando fondos.", tx.getId());
@@ -105,5 +112,17 @@ public class ConciliacionServiceImpl implements ConciliacionService {
         long segundosEspera = Math.min(300, 60L * intentos);
         tx.setProximoIntentoEn(OffsetDateTime.now().plusSeconds(segundosEspera));
         transaccionRepository.save(tx);
+    }
+
+    private void enviarComprobanteConciliado(Transaccion tx, GestoPagoConfirmTxResponse resp) {
+        if (comprobantePagoCorreoService == null || tx.getCuenta() == null || tx.getCuenta().getCliente() == null) {
+            return;
+        }
+        String correo = tx.getCuenta().getCliente().getCorreo();
+        if (correo == null || correo.isBlank()) {
+            return;
+        }
+        PagoServicioResponse comprobante = PagoServicioResponse.exitosa(tx, resp.getNumAutorizacion(), resp.getIdTx());
+        comprobantePagoCorreoService.enviarComprobante(correo, comprobante, null, null);
     }
 }

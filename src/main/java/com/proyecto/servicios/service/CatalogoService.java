@@ -37,7 +37,12 @@ public interface CatalogoService {
     List<EstadoCatalogo> obtenerEstadosPorPais(String codigoPaisIso);
 
     /**
-     * Catálogo de códigos postales desde base de datos.
+     * Catálogo de códigos postales desde base de datos o servicio SEPOMEX externo.
      */
     List<CodigoPostalCatalogo> obtenerInformacionPorCodigoPostal(String codigoPostal);
+
+    /**
+     * Catálogo estandarizado de calles y vialidades filtrado opcionalmente por código postal, colonia, municipio o estado.
+     */
+    List<String> obtenerCalles(String codigoPostal, String colonia, String municipio, String estado);
 }

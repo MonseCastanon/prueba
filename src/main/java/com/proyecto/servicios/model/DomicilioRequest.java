@@ -14,7 +14,7 @@ import lombok.*;
 public class DomicilioRequest {
 
     @NotBlank(message = "La calle es obligatoria")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#-]+$", message = "La calle contiene caracteres inválidos")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,#/()'-]+$", message = "La calle contiene caracteres inválidos")
     @Size(max = 100, message = "La calle no puede exceder 100 caracteres")
     @Schema(example = "Av. Insurgentes Sur")
     private String calle;
@@ -31,19 +31,19 @@ public class DomicilioRequest {
     private String numeroInterior;
 
     @NotBlank(message = "La colonia es obligatoria")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$", message = "La colonia contiene caracteres inválidos")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()'-]+$", message = "La colonia contiene caracteres inválidos")
     @Size(max = 100, message = "La colonia no puede exceder 100 caracteres")
     @Schema(example = "Crédito Constructor")
     private String colonia;
 
     @NotBlank(message = "El municipio o alcaldía es obligatorio")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,-]+$", message = "El municipio contiene caracteres inválidos")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9 .,/()'-]+$", message = "El municipio contiene caracteres inválidos")
     @Size(max = 100, message = "El municipio no puede exceder 100 caracteres")
     @Schema(example = "Benito Juárez")
     private String municipio;
 
     @NotBlank(message = "El estado es obligatorio")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$", message = "El estado solo debe contener letras")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ .,-]+$", message = "El estado contiene caracteres inválidos")
     @Size(max = 50, message = "El estado no puede exceder 50 caracteres")
     @Schema(example = "Ciudad de México")
     private String estado;
