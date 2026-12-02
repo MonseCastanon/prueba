@@ -7,10 +7,12 @@ class TransactionResultPage extends StatefulWidget {
     super.key,
     required this.result,
     required this.onBackToCatalog,
+    this.productLegend,
   });
 
   final TransactionResult result;
   final VoidCallback onBackToCatalog;
+  final String? productLegend;
 
   @override
   State<TransactionResultPage> createState() => _TransactionResultPageState();
@@ -31,8 +33,21 @@ class _TransactionResultPageState extends State<TransactionResultPage> {
     });
   }
 
+  String? get _effectiveLegend {
+    final String? fromResult = widget.result.legend?.trim();
+    if (fromResult != null && fromResult.isNotEmpty) {
+      return fromResult;
+    }
+    final String? fromProduct = widget.productLegend?.trim();
+    if (fromProduct != null && fromProduct.isNotEmpty) {
+      return fromProduct;
+    }
+    return null;
+  }
+
   Future<void> _showReceiptEmailModal() async {
     final TransactionResult res = widget.result;
+    final String? legend = _effectiveLegend;
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -67,6 +82,40 @@ class _TransactionResultPageState extends State<TransactionResultPage> {
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (legend != null) ...<Widget>[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.primaryBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Text(
+                        'LEYENDA DEL PRODUCTO',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        legend,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
           actions: <Widget>[
@@ -281,6 +330,12 @@ class _TransactionResultPageState extends State<TransactionResultPage> {
                           _buildDetailTile(
                             label: 'Folio / Autorización',
                             value: 'Autorización: ${result.numAutorizacion}',
+                            highlight: true,
+                          ),
+                        if (_effectiveLegend != null)
+                          _buildDetailTile(
+                            label: 'Leyenda del producto',
+                            value: _effectiveLegend!,
                             highlight: true,
                           ),
                         const SizedBox(height: 10),

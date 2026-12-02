@@ -39,6 +39,7 @@ export interface PagoServicioResponse {
   readonly numAutorizacion?: string | null
   readonly idTx?: string | null
   readonly fecha: string
+  readonly legend?: string | null
 }
 
 export const purchaseService = {

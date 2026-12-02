@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-@Builder
+@Builder(toBuilder = true)
 @Schema(description = "Respuesta del procesamiento de pago de servicio o recarga")
 public record PagoServicioResponse(
         @Schema(description = "Identificador único interno de la transacción")
@@ -50,8 +50,15 @@ public record PagoServicioResponse(
         String idTx,
 
         @Schema(description = "Fecha de registro de la transacción")
-        OffsetDateTime fecha
+        OffsetDateTime fecha,
+
+        @Schema(description = "Leyenda informativa del producto")
+        String legend
 ) {
+
+    public PagoServicioResponse conLegend(String legend) {
+        return this.toBuilder().legend(legend).build();
+    }
 
     public static PagoServicioResponse exitosa(Transaccion tx, String numAutorizacion, String idTx) {
         return PagoServicioResponse.builder()

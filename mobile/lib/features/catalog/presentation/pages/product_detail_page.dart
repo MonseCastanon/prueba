@@ -270,7 +270,7 @@ class ProductDetailPage extends StatelessWidget {
                                   : 'Importe personalizable',
                             ),
                             if (product.legend != null &&
-                                product.legend!.isNotEmpty) ...<Widget>[
+                                product.legend!.trim().isNotEmpty) ...<Widget>[
                               const SizedBox(height: 14),
                               Container(
                                 padding: const EdgeInsets.all(14),
@@ -285,7 +285,7 @@ class ProductDetailPage extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     const Text(
-                                      'INFORMACIÓN IMPORTANTE DEL PROVEEDOR',
+                                      'LEYENDA DEL PRODUCTO',
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -295,7 +295,7 @@ class ProductDetailPage extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      product.legend!,
+                                      product.legend!.trim(),
                                       style: const TextStyle(
                                         fontSize: 13.5,
                                         color: AppColors.primaryDark,

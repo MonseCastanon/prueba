@@ -51,7 +51,14 @@ export function HistoryTable({ items, onSelectItem }: HistoryTableProps) {
             return (
               <tr key={item.idTransaccion}>
                 <td>{formatDateTime(item.fechaEnvio)}</td>
-                <td>{item.descripcionProducto}</td>
+                <td>
+                  <div>{item.descripcionProducto}</div>
+                  {item.legend?.trim() && (
+                    <span className="history-item-legend" title={item.legend.trim()}>
+                      {item.legend.trim()}
+                    </span>
+                  )}
+                </td>
                 <td>{item.referenciaEnmascarada}</td>
                 <td>{formatCurrency(item.monto)}</td>
                 <td>

@@ -11,6 +11,8 @@ export function HistoryItemDetail({ item, onClose }: HistoryItemDetailProps) {
     return null
   }
 
+  const legendText = item.legend?.trim() ?? ''
+
   return (
     <div
       className="modal-backdrop"
@@ -52,6 +54,12 @@ export function HistoryItemDetail({ item, onClose }: HistoryItemDetailProps) {
             <dd>{formatDateTime(item.fechaEnvio)}</dd>
           </div>
         </dl>
+        {legendText && (
+          <div className="pdp-legend-box" style={{ marginTop: '1rem', marginBottom: '1rem' }}>
+            <span className="pdp-legend-title">Leyenda del producto</span>
+            <p className="detail-legend">{legendText}</p>
+          </div>
+        )}
         <div className="modal-actions">
           <button type="button" onClick={onClose} className="btn-primary">
             Cerrar

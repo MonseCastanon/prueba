@@ -193,7 +193,7 @@ describe('RegisterForm validación de CP inválido y profesiones con "/"', () =>
       await screen.findByText(/El código postal debe verificarse correctamente/i),
     ).toBeInTheDocument()
 
-    // Ahora ingresar CP válido con múltiples colonias y validar selección obligatoria de colonia y calle
+    // Ahora ingresar CP válido: autorrellena y mantiene deshabilitados estado, municipio y colonia
     fireEvent.change(screen.getByLabelText(/Código postal \(5 dígitos\) \*/i), {
       target: { value: '06000' },
     })
@@ -201,12 +201,13 @@ describe('RegisterForm validación de CP inválido y profesiones con "/"', () =>
       await screen.findByText(/Código postal verificado: Cuauhtémoc, Ciudad de México/i),
     ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
-    expect(
-      await screen.findByText(/Debe seleccionar una colonia del catálogo/i),
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Estado \*/i)).toHaveValue('Ciudad de México')
+    expect(screen.getByLabelText(/^Estado \*/i)).toBeDisabled()
+    expect(screen.getByLabelText(/Municipio o Alcaldía \*/i)).toHaveValue('Cuauhtémoc')
+    expect(screen.getByLabelText(/Municipio o Alcaldía \*/i)).toBeDisabled()
+    expect(screen.getByLabelText(/Colonia \*/i)).toHaveValue('Centro')
+    expect(screen.getByLabelText(/Colonia \*/i)).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/Colonia \*/i), { target: { value: 'Centro' } })
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }))
     expect(
       await screen.findByText(/Debe seleccionar una calle del catálogo/i),

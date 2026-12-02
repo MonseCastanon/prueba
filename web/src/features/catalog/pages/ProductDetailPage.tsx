@@ -144,10 +144,10 @@ export function ProductDetailPage() {
               </div>
             </div>
 
-            {product.legend && (
+            {product.legend?.trim() && (
               <div className="pdp-legend-box">
-                <span className="pdp-legend-title">Información importante del proveedor</span>
-                <p className="detail-legend">{product.legend}</p>
+                <span className="pdp-legend-title">Leyenda del producto</span>
+                <p className="detail-legend">{product.legend.trim()}</p>
               </div>
             )}
           </div>

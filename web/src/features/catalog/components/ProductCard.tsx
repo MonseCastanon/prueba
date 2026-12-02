@@ -15,6 +15,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
   const visualThemeClass =
     product.idServicio % 2 === 0 ? 'ml-visual-dark' : 'ml-visual-blue'
+  const legendText = product.legend?.trim() ?? ''
 
   return (
     <article className="product-card ml-promo-card">
@@ -22,6 +23,11 @@ export function ProductCard({ product }: ProductCardProps) {
         <span className="product-category ml-card-eyebrow">{product.servicio}</span>
         <h3 className="product-title ml-card-title">{product.producto}</h3>
         <p className="product-price ml-card-price">{priceLabel}</p>
+        {legendText && (
+          <p className="product-card-legend" title={legendText}>
+            {legendText}
+          </p>
+        )}
 
         <div className="product-actions ml-card-actions">
           <Link

@@ -179,6 +179,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     renderAuthenticatedApp('/catalogo')
 
     expect(await screen.findByText('Recarga Telcel $100')).toBeInTheDocument()
+    expect(screen.getByText('Aplica a nivel nacional')).toBeInTheDocument()
     expect(screen.getByText('Pago CFE Luz')).toBeInTheDocument()
     expect(getCatalogSpy).toHaveBeenCalledTimes(1)
 
@@ -220,6 +221,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     renderAuthenticatedApp('/checkout/101')
 
     expect(await screen.findByRole('heading', { name: /Confirmar Compra/i })).toBeInTheDocument()
+    expect(screen.getByText(/Aplica a nivel nacional/i)).toBeInTheDocument()
 
     // Verificar cuenta bancaria y número de teléfono antes de abrir modal de PIN
     expect(screen.getByLabelText(/Número de cuenta bancaria/i)).toBeInTheDocument()
@@ -262,6 +264,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
       numAutorizacion: 'AUTH-999',
       idTx: 'T-1',
       fecha: '2026-01-01T12:00:00Z',
+      legend: 'Aplica a nivel nacional',
     })
 
     expect(
@@ -270,9 +273,11 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     expect(
       screen.getByRole('heading', { name: /Comprobante enviado al correo/i }),
     ).toBeInTheDocument()
+    expect(screen.getAllByText(/Aplica a nivel nacional/i).length).toBeGreaterThanOrEqual(2)
     fireEvent.click(screen.getByRole('button', { name: /Aceptar/i }))
     expect(screen.getByTestId('result-status-badge')).toHaveTextContent('EXITOSA')
     expect(screen.getByText('AUTH-999')).toBeInTheDocument()
+    expect(screen.getByText(/Aplica a nivel nacional/i)).toBeInTheDocument()
   })
 
   it('ante timeout de red en compra NO reintenta el cobro y consulta /pagos-servicios/consulta', async () => {
@@ -338,6 +343,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
           autorizacionProveedor: 'FOLIO-777',
           idProducto: 101,
           descripcionProducto: 'Recarga Telcel $150',
+          legend: 'Vigencia 30 días nacionales',
         },
       ],
       pagina: 0,
@@ -349,6 +355,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
     renderAuthenticatedApp('/historial')
 
     expect(await screen.findByText('Recarga Telcel $150')).toBeInTheDocument()
+    expect(screen.getByText('Vigencia 30 días nacionales')).toBeInTheDocument()
     expect(screen.getByText('FOLIO-777')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Ver comprobante/i }))
@@ -356,6 +363,7 @@ describe('Catálogo, Checkout Idempotente Anti-Doble-Clic e Historial', () => {
       await screen.findByRole('heading', { name: /Detalle de Compra Exitosa/i }),
     ).toBeInTheDocument()
     expect(screen.getByText('tx-hist-1')).toBeInTheDocument()
+    expect(screen.getAllByText('Vigencia 30 días nacionales').length).toBeGreaterThanOrEqual(2)
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
     await waitFor(() => {

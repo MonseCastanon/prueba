@@ -50,6 +50,7 @@ class ComprobantePagoCorreoServiceTest {
                 .mensaje("Operación realizada con éxito")
                 .numAutorizacion("AUTH-789")
                 .fecha(OffsetDateTime.now())
+                .legend("Aplica en todo México con vigencia de 30 días")
                 .build();
 
         service.enviarComprobante("cliente@correo.com", resp, "Recarga Telcel $150", "Telefonía");
@@ -68,6 +69,8 @@ class ComprobantePagoCorreoServiceTest {
         assertTrue(html.contains("150.00"));
         assertTrue(html.contains("Recarga Telcel $150"));
         assertTrue(html.contains("EXITOSA"));
+        assertTrue(html.contains("Leyenda del producto"));
+        assertTrue(html.contains("Aplica en todo México con vigencia de 30 días"));
     }
 
     @Test
@@ -87,7 +90,7 @@ class ComprobantePagoCorreoServiceTest {
                 .fecha(OffsetDateTime.now())
                 .build();
 
-        service.enviarComprobante("cliente@correo.com", resp, "Recarga Telcel $100", "Telefonía");
+        service.enviarComprobante("cliente@correo.com", resp, "Recarga Telcel $100", "Telefonía", "Sujeto a confirmación del proveedor");
 
         ArgumentCaptor<String> htmlCaptor = ArgumentCaptor.forClass(String.class);
         verify(correoTransporte).enviarCorreoHtml(
@@ -101,6 +104,7 @@ class ComprobantePagoCorreoServiceTest {
         assertTrue(html.contains("Pago en Proceso"));
         assertTrue(html.contains("EN PROCESO"));
         assertTrue(html.contains("DOC-20261201-PROC0001"));
+        assertTrue(html.contains("Sujeto a confirmación del proveedor"));
     }
 
     @Test

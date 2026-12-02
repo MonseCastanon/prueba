@@ -180,6 +180,8 @@ export function CheckoutPage() {
           ? 'cancel'
           : 'schedule'
 
+    const productLegend = result.legend?.trim() || product.legend?.trim() || ''
+
     return (
       <div className="checkout-page">
         <div className="transaction-result-card receipt-voucher">
@@ -237,6 +239,13 @@ export function CheckoutPage() {
               </div>
             </dl>
 
+            {productLegend && (
+              <div className="pdp-legend-box" style={{ marginTop: '1rem', marginBottom: '1rem' }}>
+                <span className="pdp-legend-title">Leyenda del producto</span>
+                <p className="detail-legend">{productLegend}</p>
+              </div>
+            )}
+
             <div className="result-actions receipt-actions">
               {(result.estado === 'PENDIENTE' || result.estado === 'INCIERTA') && (
                 <button
@@ -293,6 +302,12 @@ export function CheckoutPage() {
                   <dd>{result.estado === 'EXITOSA' ? 'EXITOSA' : 'EN PROCESO'}</dd>
                 </div>
               </dl>
+              {productLegend && (
+                <div className="pdp-legend-box" style={{ marginBottom: '1rem' }}>
+                  <span className="pdp-legend-title">Leyenda del producto</span>
+                  <p className="detail-legend">{productLegend}</p>
+                </div>
+              )}
               <div className="modal-actions">
                 <button
                   type="button"

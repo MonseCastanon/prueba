@@ -15,6 +15,7 @@ class PurchaseResponseModel extends TransactionResult {
     required super.fecha,
     super.numAutorizacion,
     super.idTx,
+    super.legend,
   });
 
   factory PurchaseResponseModel.fromJson(Map<String, Object?> json) {
@@ -43,6 +44,7 @@ class PurchaseResponseModel extends TransactionResult {
       fecha: (json['fecha'] as String?) ?? '',
       numAutorizacion: json['numAutorizacion'] as String?,
       idTx: json['idTx'] as String?,
+      legend: json['legend'] as String?,
     );
   }
 }

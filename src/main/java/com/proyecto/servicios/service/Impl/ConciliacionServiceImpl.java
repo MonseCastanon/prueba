@@ -1,12 +1,14 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.client.GestoPagoSendTxClient;
+import com.proyecto.servicios.entity.mongo.CatProductoDocument;
 import com.proyecto.servicios.entity.sf.Transaccion;
 import com.proyecto.servicios.enums.AccionTransaccion;
 import com.proyecto.servicios.enums.EstadoTransaccion;
 import com.proyecto.servicios.model.PagoServicioResponse;
 import com.proyecto.servicios.model.gestopago.xml.GestoPagoConfirmTxResponse;
 import com.proyecto.servicios.repositorys.sf.TransaccionRepository;
+import com.proyecto.servicios.service.CatProductoMongoAdapter;
 import com.proyecto.servicios.service.ComprobantePagoCorreoService;
 import com.proyecto.servicios.service.ConciliacionService;
 import com.proyecto.servicios.service.GestoPagoRespuestaClassifier;
@@ -37,6 +39,9 @@ public class ConciliacionServiceImpl implements ConciliacionService {
 
     @Autowired(required = false)
     private ComprobantePagoCorreoService comprobantePagoCorreoService;
+
+    @Autowired(required = false)
+    private CatProductoMongoAdapter mongoAdapter;
 
     @Override
     public void conciliarTransaccion(Transaccion tx) {
@@ -122,7 +127,14 @@ public class ConciliacionServiceImpl implements ConciliacionService {
         if (correo == null || correo.isBlank()) {
             return;
         }
-        PagoServicioResponse comprobante = PagoServicioResponse.exitosa(tx, resp.getNumAutorizacion(), resp.getIdTx());
-        comprobantePagoCorreoService.enviarComprobante(correo, comprobante, null, null);
+        CatProductoDocument prod = (mongoAdapter != null && tx.getIdProducto() != null)
+                ? mongoAdapter.findByIdProducto(tx.getIdProducto()).orElse(null)
+                : null;
+        String nombreProducto = prod != null ? prod.getProducto() : null;
+        String nombreServicio = prod != null ? prod.getServicio() : null;
+        String leyenda = prod != null ? prod.getLegend() : null;
+        PagoServicioResponse comprobante = PagoServicioResponse.exitosa(tx, resp.getNumAutorizacion(), resp.getIdTx())
+                .conLegend(leyenda);
+        comprobantePagoCorreoService.enviarComprobante(correo, comprobante, nombreProducto, nombreServicio, leyenda);
     }
 }
