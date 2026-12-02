@@ -52,6 +52,12 @@
                     <td style="padding: 8px 0; color: #111827; text-align: right;">${fecha}</td>
                 </tr>
             </table>
+            <#if leyenda?has_content>
+            <div style="margin: 18px 0 0 0; padding: 12px 14px; background-color: #f8fafc; border-left: 4px solid ${colorEncabezado}; border-radius: 4px;">
+                <p style="margin: 0 0 4px 0; color: #374151; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Leyenda del producto</p>
+                <p style="margin: 0; color: #4b5563; font-size: 13px; line-height: 1.5;">${leyenda}</p>
+            </div>
+            </#if>
             <p style="margin: 20px 0 0 0; color: #6b7280; font-size: 12px;">
                 Conserva este comprobante para cualquier aclaración. Este mensaje se generó automáticamente.
             </p>

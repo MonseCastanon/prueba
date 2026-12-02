@@ -266,10 +266,12 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
             new Set(items.map((i) => i.colonia.trim()).filter(Boolean)),
           )
           setColoniasCatalogo(uniqueColonias)
-          if (uniqueColonias.length === 1) {
-            setColonia(uniqueColonias[0])
+          if (uniqueColonias.length > 0) {
+            setColonia((prev) =>
+              uniqueColonias.includes(prev) ? prev : uniqueColonias[0],
+            )
           } else {
-            setColonia((prev) => (uniqueColonias.includes(prev) ? prev : ''))
+            setColonia('')
           }
 
           setCpVerified(true)
@@ -1169,16 +1171,12 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                     setEstado(e.target.value)
                     clearFieldError('reg-estado')
                   }}
-                  disabled={loading || !cpVerified}
+                  disabled
                   aria-invalid={invalidField === 'reg-estado'}
                   className={invalidField === 'reg-estado' ? 'input-error' : undefined}
                   required
                 >
-                  <option value="">
-                    {cpVerified
-                      ? 'Seleccione el estado...'
-                      : 'Ingrese un código postal válido primero'}
-                  </option>
+                  <option value="">Se rellena con el código postal</option>
                   {estadosCatalogo.map((item) => (
                     <option key={item} value={item}>
                       {item}
@@ -1195,18 +1193,14 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                     setMunicipio(e.target.value)
                     clearFieldError('reg-municipio')
                   }}
-                  disabled={loading || !cpVerified}
+                  disabled
                   aria-invalid={invalidField === 'reg-municipio'}
                   className={
                     invalidField === 'reg-municipio' ? 'input-error' : undefined
                   }
                   required
                 >
-                  <option value="">
-                    {cpVerified
-                      ? 'Seleccione el municipio...'
-                      : 'Se rellena con el código postal'}
-                  </option>
+                  <option value="">Se rellena con el código postal</option>
                   {municipiosCatalogo.map((item) => (
                     <option key={item} value={item}>
                       {item}
@@ -1223,16 +1217,12 @@ export function RegisterForm({ loading, onSubmit }: RegisterFormProps) {
                     setColonia(e.target.value)
                     clearFieldError('reg-colonia')
                   }}
-                  disabled={loading || !cpVerified || coloniasCatalogo.length === 0}
+                  disabled
                   aria-invalid={invalidField === 'reg-colonia'}
                   className={invalidField === 'reg-colonia' ? 'input-error' : undefined}
                   required
                 >
-                  <option value="">
-                    {cpVerified
-                      ? 'Seleccione la colonia del código postal...'
-                      : 'Se rellena con el código postal'}
-                  </option>
+                  <option value="">Se rellena con el código postal</option>
                   {coloniasCatalogo.map((item) => (
                     <option key={item} value={item}>
                       {item}

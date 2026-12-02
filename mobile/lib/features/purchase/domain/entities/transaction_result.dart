@@ -15,6 +15,7 @@ class TransactionResult extends Equatable {
     required this.fecha,
     this.numAutorizacion,
     this.idTx,
+    this.legend,
   });
 
   final String idTransaccion;
@@ -30,6 +31,7 @@ class TransactionResult extends Equatable {
   final String fecha;
   final String? numAutorizacion;
   final String? idTx;
+  final String? legend;
 
   bool get isSuccess => estado == 'EXITOSA';
   bool get isPending => estado == 'PENDIENTE' || estado == 'INCIERTA';
@@ -49,5 +51,6 @@ class TransactionResult extends Equatable {
         fecha,
         numAutorizacion,
         idTx,
+        legend,
       ];
 }

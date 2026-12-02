@@ -7,5 +7,9 @@ import com.proyecto.servicios.model.PagoServicioResponse;
  */
 public interface ComprobantePagoCorreoService {
 
-    void enviarComprobante(String destinatario, PagoServicioResponse comprobante, String producto, String servicio);
+    void enviarComprobante(String destinatario, PagoServicioResponse comprobante, String producto, String servicio, String leyenda);
+
+    default void enviarComprobante(String destinatario, PagoServicioResponse comprobante, String producto, String servicio) {
+        enviarComprobante(destinatario, comprobante, producto, servicio, comprobante != null ? comprobante.legend() : null);
+    }
 }

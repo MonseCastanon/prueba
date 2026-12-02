@@ -41,7 +41,7 @@ public class ComprobantePagoCorreoServiceImpl implements ComprobantePagoCorreoSe
     }
 
     @Override
-    public void enviarComprobante(String destinatario, PagoServicioResponse comprobante, String producto, String servicio) {
+    public void enviarComprobante(String destinatario, PagoServicioResponse comprobante, String producto, String servicio, String leyenda) {
         if (destinatario == null || destinatario.isBlank() || comprobante == null) {
             log.warn("No se envió comprobante de pago por correo: destinatario o comprobante nulo");
             return;
@@ -49,9 +49,10 @@ public class ComprobantePagoCorreoServiceImpl implements ComprobantePagoCorreoSe
 
         boolean esExitoso = comprobante.estado() == EstadoTransaccion.EXITOSA;
         String asunto = esExitoso ? ASUNTO_EXITOSO : ASUNTO_EN_PROCESO;
+        String leyendaResuelta = (leyenda != null && !leyenda.isBlank()) ? leyenda : comprobante.legend();
 
         try {
-            String html = renderizar(comprobante, producto, servicio, esExitoso);
+            String html = renderizar(comprobante, producto, servicio, leyendaResuelta, esExitoso);
             correoTransporte.enviarCorreoHtml(
                     destinatario.trim(),
                     asunto,
@@ -65,7 +66,7 @@ public class ComprobantePagoCorreoServiceImpl implements ComprobantePagoCorreoSe
         }
     }
 
-    private String renderizar(PagoServicioResponse comprobante, String producto, String servicio, boolean esExitoso)
+    private String renderizar(PagoServicioResponse comprobante, String producto, String servicio, String leyenda, boolean esExitoso)
             throws IOException, TemplateException {
         Map<String, Object> modelo = new HashMap<>();
         modelo.put("colorEncabezado", esExitoso ? "#0b4f6c" : "#b45309");
@@ -85,6 +86,7 @@ public class ComprobantePagoCorreoServiceImpl implements ComprobantePagoCorreoSe
         modelo.put("idDocumento", valorONoDisponible(comprobante.idDocumento(), "—"));
         modelo.put("upc", valorONoDisponible(comprobante.upc(), "—"));
         modelo.put("fecha", comprobante.fecha() != null ? FORMATO_FECHA.format(comprobante.fecha()) : "—");
+        modelo.put("leyenda", valorONoDisponible(leyenda, ""));
 
         StringWriter salida = new StringWriter();
         freemarker.getTemplate(PLANTILLA).process(modelo, salida);

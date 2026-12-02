@@ -83,7 +83,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 throw new com.proyecto.servicios.exception.DuplicateRequestException(
                         "El IdDocumento especificado no pertenece a la cuenta del cliente autenticado.");
             }
-            return PagoServicioResponse.desdeTransaccion(txPrevia);
+            return PagoServicioResponse.desdeTransaccion(txPrevia).conLegend(prod.getLegend());
         }
 
         // 3. Garantizar disponibilidad de autenticación con el switch ANTES de reservar fondos
@@ -104,6 +104,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     .estado(com.proyecto.servicios.enums.EstadoTransaccion.PENDIENTE)
                     .mensaje("La solicitud de pago quedó registrada en proceso.")
                     .fecha(OffsetDateTime.now())
+                    .legend(prod.getLegend())
                     .build();
             notificarComprobanteCorreo(user, enProcesoSinSwitch, prod);
             return enProcesoSinSwitch;
@@ -120,14 +121,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         } catch (org.springframework.dao.DataIntegrityViolationException dive) {
             Optional<Transaccion> concurrente = idempotenciaService.validarYObtenerPrevia(req.idDocumento(), null, requestHash);
             if (concurrente.isPresent()) {
-                return PagoServicioResponse.desdeTransaccion(concurrente.get());
+                return PagoServicioResponse.desdeTransaccion(concurrente.get()).conLegend(prod.getLegend());
             }
             throw dive;
         }
 
         // Si reservarFondos detectó bajo lock una transacción previa con el mismo idDocumento (distinto UPC recién generado)
         if (!upc.equals(tx.getUpc())) {
-            return PagoServicioResponse.desdeTransaccion(tx);
+            return PagoServicioResponse.desdeTransaccion(tx).conLegend(prod.getLegend());
         }
 
         // 6. Construir el payload JSON oficial y cifrarlo con AES-256-CBC
@@ -158,14 +159,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                             gpResp.getMensaje() != null ? gpResp.getMensaje().getCodigo() : "01"
                     );
                     PagoServicioResponse respuestaExitosa = PagoServicioResponse.exitosa(
-                            tx, gpResp.getNumAutorizacion(), gpResp.getIdTx());
+                            tx, gpResp.getNumAutorizacion(), gpResp.getIdTx()).conLegend(prod.getLegend());
                     notificarComprobanteCorreo(user, respuestaExitosa, prod);
                     yield respuestaExitosa;
                 }
                 case REVERSAR_SALDO -> {
                     String motivo = gpResp.getMensaje() != null ? gpResp.getMensaje().getTexto() : "Rechazado por switch";
                     pagoTxService.reversarTransaccion(tx.getId(), motivo);
-                    PagoServicioResponse respuestaRechazada = PagoServicioResponse.rechazada(tx, motivo);
+                    PagoServicioResponse respuestaRechazada = PagoServicioResponse.rechazada(tx, motivo).conLegend(prod.getLegend());
                     notificarComprobanteCorreo(user, respuestaRechazada, prod);
                     yield respuestaRechazada;
                 }
@@ -177,7 +178,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                         motivo = gpResp.getMensaje().getTexto();
                     }
                     pagoTxService.marcarIncierta(tx.getId(), codigo, motivo);
-                    PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx);
+                    PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx).conLegend(prod.getLegend());
                     notificarComprobanteCorreo(user, respuestaEnProceso, prod);
                     yield respuestaEnProceso;
                 }
@@ -191,7 +192,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             // ReadTimeoutException, fallo de conexión o error de red
             log.warn("Excepción al comunicar con sendTx de Gestopago para tx {}: {}", tx.getId(), ex.getMessage());
             pagoTxService.marcarIncierta(tx.getId(), "TIMEOUT_RED", ex.getMessage());
-            PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx);
+            PagoServicioResponse respuestaEnProceso = PagoServicioResponse.enProceso(tx).conLegend(prod.getLegend());
             notificarComprobanteCorreo(user, respuestaEnProceso, prod);
             return respuestaEnProceso;
         }
@@ -250,6 +251,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         }
         String nombreProducto = prod != null ? prod.getProducto() : null;
         String nombreServicio = prod != null ? prod.getServicio() : null;
-        comprobantePagoCorreoService.enviarComprobante(user.correo(), response, nombreProducto, nombreServicio);
+        String leyenda = prod != null ? prod.getLegend() : null;
+        comprobantePagoCorreoService.enviarComprobante(user.correo(), response, nombreProducto, nombreServicio, leyenda);
     }
 }

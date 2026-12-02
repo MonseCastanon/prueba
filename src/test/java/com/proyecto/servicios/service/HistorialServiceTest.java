@@ -67,7 +67,11 @@ class HistorialServiceTest {
         when(transaccionRepository.findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
                 eq(7L), any(Pageable.class))).thenReturn(pagina);
         when(catalogoRepository.findByIdProducto(101)).thenReturn(Optional.of(
-                CatProductoDocument.builder().idProducto(101).producto("Telcel $150").build()));
+                CatProductoDocument.builder()
+                        .idProducto(101)
+                        .producto("Telcel $150")
+                        .legend("Vigencia 30 días nacionales")
+                        .build()));
 
         HistorialPaginaResponse resp = service.obtenerComprasExitosas(7L, 0, 10);
 
@@ -80,6 +84,7 @@ class HistorialServiceTest {
         assertEquals("AUT-101", item.autorizacionProveedor());
         assertEquals(101, item.idProducto());
         assertEquals("Telcel $150", item.descripcionProducto());
+        assertEquals("Vigencia 30 días nacionales", item.legend());
         assertEquals(0, resp.pagina());
         assertEquals(10, resp.tamano());
         assertEquals(1, resp.totalElementos());

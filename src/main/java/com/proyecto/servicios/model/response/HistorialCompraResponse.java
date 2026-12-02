@@ -15,7 +15,8 @@ public record HistorialCompraResponse(
         String autorizacionProveedor,
         Integer idProducto,
         String descripcionProducto,
-        String estado
+        String estado,
+        String legend
 ) {
     public HistorialCompraResponse(
             UUID idTransaccion,
@@ -26,6 +27,19 @@ public record HistorialCompraResponse(
             Integer idProducto,
             String descripcionProducto
     ) {
-        this(idTransaccion, referenciaEnmascarada, monto, fechaEnvio, autorizacionProveedor, idProducto, descripcionProducto, "EXITOSA");
+        this(idTransaccion, referenciaEnmascarada, monto, fechaEnvio, autorizacionProveedor, idProducto, descripcionProducto, "EXITOSA", null);
+    }
+
+    public HistorialCompraResponse(
+            UUID idTransaccion,
+            String referenciaEnmascarada,
+            BigDecimal monto,
+            OffsetDateTime fechaEnvio,
+            String autorizacionProveedor,
+            Integer idProducto,
+            String descripcionProducto,
+            String estado
+    ) {
+        this(idTransaccion, referenciaEnmascarada, monto, fechaEnvio, autorizacionProveedor, idProducto, descripcionProducto, estado, null);
     }
 }

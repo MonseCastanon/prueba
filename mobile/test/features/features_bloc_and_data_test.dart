@@ -399,7 +399,7 @@ void main() {
             );
           }
           return ResponseBody.fromString(
-            '{"status":200,"mensaje":"OK","datos":{"idTransaccion":"tx-1","idDocumento":"DOC-1","upc":"U1","numeroCuenta":"****2384","idProducto":101,"idServicio":1,"referencia":"****5678","monto":100.0,"estado":"PENDIENTE","mensaje":"En validación","fecha":"2026-01-01T10:00:00Z"}}',
+            '{"status":200,"mensaje":"OK","datos":{"idTransaccion":"tx-1","idDocumento":"DOC-1","upc":"U1","numeroCuenta":"****2384","idProducto":101,"idServicio":1,"referencia":"****5678","monto":100.0,"estado":"PENDIENTE","mensaje":"En validación","fecha":"2026-01-01T10:00:00Z","legend":"Aplica en todo México"}}',
             200,
             headers: <String, List<String>>{
               Headers.contentTypeHeader: <String>[Headers.jsonContentType],
@@ -442,11 +442,17 @@ void main() {
           'verifying after timeout',
           PurchaseFlowStatus.verifying,
         ),
-        isA<PurchaseState>().having(
-          (PurchaseState s) => s.result?.estado,
-          'verified status',
-          'PENDIENTE',
-        ),
+        isA<PurchaseState>()
+            .having(
+              (PurchaseState s) => s.result?.estado,
+              'verified status',
+              'PENDIENTE',
+            )
+            .having(
+              (PurchaseState s) => s.result?.legend,
+              'verified legend',
+              'Aplica en todo México',
+            ),
       ],
     );
   });
@@ -459,7 +465,7 @@ void main() {
           final Object? rawPage = options.queryParameters['page'];
           final int page = rawPage is int ? rawPage : int.tryParse('$rawPage') ?? 0;
           return ResponseBody.fromString(
-            '{"status":200,"mensaje":"OK","datos":{"contenido":[{"idTransaccion":"tx-$page","referenciaEnmascarada":"****1234","monto":150.0,"fechaEnvio":"2026-01-01","autorizacionProveedor":"AUT-$page","idProducto":101,"descripcionProducto":"Telcel 150"}],"pagina":$page,"tamano":10,"totalElementos":2,"totalPaginas":2}}',
+            '{"status":200,"mensaje":"OK","datos":{"contenido":[{"idTransaccion":"tx-$page","referenciaEnmascarada":"****1234","monto":150.0,"fechaEnvio":"2026-01-01","autorizacionProveedor":"AUT-$page","idProducto":101,"descripcionProducto":"Telcel 150","legend":"Vigencia 30 días"}],"pagina":$page,"tamano":10,"totalElementos":2,"totalPaginas":2}}',
             200,
             headers: <String, List<String>>{
               Headers.contentTypeHeader: <String>[Headers.jsonContentType],
@@ -481,11 +487,17 @@ void main() {
       },
       expect: () => <Matcher>[
         isA<HistoryState>().having((HistoryState s) => s.loading, 'loading', true),
-        isA<HistoryState>().having(
-          (HistoryState s) => s.items.length,
-          'page 0 count',
-          1,
-        ),
+        isA<HistoryState>()
+            .having(
+              (HistoryState s) => s.items.length,
+              'page 0 count',
+              1,
+            )
+            .having(
+              (HistoryState s) => s.items.first.legend,
+              'legend parsed',
+              'Vigencia 30 días',
+            ),
         isA<HistoryState>().having(
           (HistoryState s) => s.loadingMore,
           'loadingMore',

@@ -18,6 +18,7 @@ export function CheckoutSummary({
     numeroCuenta.trim().length >= 4
       ? `•••• ${numeroCuenta.trim().slice(-4)}`
       : numeroCuenta || '—'
+  const legendText = product.legend?.trim() ?? ''
 
   return (
     <section
@@ -72,6 +73,13 @@ export function CheckoutSummary({
           <dd className="summary-total">{formatCurrency(monto)}</dd>
         </div>
       </dl>
+
+      {legendText && (
+        <div className="pdp-legend-box" style={{ marginTop: '1rem' }}>
+          <span className="pdp-legend-title">Leyenda del producto</span>
+          <p className="detail-legend">{legendText}</p>
+        </div>
+      )}
 
       <div className="summary-ticket-footer">
         <span className="material-symbols-outlined summary-footer-icon" aria-hidden="true">

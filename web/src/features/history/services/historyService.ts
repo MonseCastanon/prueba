@@ -10,6 +10,7 @@ export interface HistorialCompraItem {
   readonly idProducto: number
   readonly descripcionProducto: string
   readonly estado?: string
+  readonly legend?: string | null
 }
 
 export interface HistorialPaginaResponse {

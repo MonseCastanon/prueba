@@ -384,6 +384,46 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                       ),
                                     ],
                                   ),
+                                  if (widget.product.legend != null &&
+                                      widget.product.legend!
+                                          .trim()
+                                          .isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySoft,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: AppColors.primaryBorder,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          const Text(
+                                            'LEYENDA DEL PRODUCTO',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.6,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            widget.product.legend!.trim(),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

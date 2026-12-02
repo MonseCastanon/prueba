@@ -218,9 +218,11 @@ class _RegisterPageState extends State<RegisterPage> {
         _municipioCtrl.text = munResp;
       }
       _coloniasCatalogo = colonias;
-      if (colonias.length == 1) {
-        _coloniaCtrl.text = colonias.first;
-      } else if (!colonias.contains(_coloniaCtrl.text.trim())) {
+      if (colonias.isNotEmpty) {
+        if (!colonias.contains(_coloniaCtrl.text.trim())) {
+          _coloniaCtrl.text = colonias.first;
+        }
+      } else {
         _coloniaCtrl.clear();
       }
       if (_invalidFieldKey == 'reg_estado_field' ||
@@ -1123,7 +1125,7 @@ class _RegisterPageState extends State<RegisterPage> {
           hintText: 'Se rellena con el código postal',
           options: _estadosCatalogo,
           strictCatalog: true,
-          enabled: !loading && _cpVerified,
+          enabled: false,
           errorText: _fieldErrorFor('reg_estado_field'),
           onChanged: _onEstadoChanged,
         ),
@@ -1134,7 +1136,7 @@ class _RegisterPageState extends State<RegisterPage> {
           hintText: 'Se rellena con el código postal',
           options: _municipiosCatalogo,
           strictCatalog: true,
-          enabled: !loading && _cpVerified,
+          enabled: false,
           errorText: _fieldErrorFor('reg_municipio_field'),
           onChanged: (_) => _clearFieldError('reg_municipio_field'),
         ),
@@ -1142,10 +1144,10 @@ class _RegisterPageState extends State<RegisterPage> {
           fieldKey: const Key('reg_colonia_field'),
           controller: _coloniaCtrl,
           labelText: 'Colonia *',
-          hintText: 'Seleccione del catálogo del código postal',
+          hintText: 'Se rellena con el código postal',
           options: _coloniasCatalogo,
           strictCatalog: true,
-          enabled: !loading && _cpVerified && _coloniasCatalogo.isNotEmpty,
+          enabled: false,
           errorText: _fieldErrorFor('reg_colonia_field'),
           onChanged: (_) => _clearFieldError('reg_colonia_field'),
         ),

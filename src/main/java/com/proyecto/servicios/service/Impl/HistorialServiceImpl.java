@@ -47,17 +47,26 @@ public class HistorialServiceImpl implements HistorialService {
                 .findByCuentaClienteUsuarioIdOrderByFechaCreacionDesc(
                         usuarioId, PageRequest.of(pagina, tamano));
 
-        Map<Integer, String> descripciones = new HashMap<>();
+        Map<Integer, java.util.Optional<CatProductoDocument>> productos = new HashMap<>();
         List<HistorialCompraResponse> contenido = resultado.getContent().stream()
-                .map(tx -> aRespuesta(tx, descripciones))
+                .map(tx -> aRespuesta(tx, productos))
                 .toList();
 
         return new HistorialPaginaResponse(contenido, resultado.getNumber(), resultado.getSize(),
                 resultado.getTotalElements(), resultado.getTotalPages());
     }
 
-    private HistorialCompraResponse aRespuesta(Transaccion tx, Map<Integer, String> descripciones) {
-        String descripcion = descripciones.computeIfAbsent(tx.getIdProducto(), this::descripcionDe);
+    private HistorialCompraResponse aRespuesta(Transaccion tx, Map<Integer, java.util.Optional<CatProductoDocument>> productos) {
+        java.util.Optional<CatProductoDocument> prod = productos.computeIfAbsent(tx.getIdProducto(), this::buscarProducto);
+        String descripcion = prod
+                .map(CatProductoDocument::getProducto)
+                .filter(nombre -> !nombre.isBlank())
+                .orElse("Producto " + tx.getIdProducto());
+        String legend = prod
+                .map(CatProductoDocument::getLegend)
+                .filter(texto -> !texto.isBlank())
+                .map(String::trim)
+                .orElse(null);
         String estadoStr = tx.getEstado() != null ? tx.getEstado().name() : "PENDIENTE";
         return new HistorialCompraResponse(
                 tx.getId(),
@@ -67,17 +76,14 @@ public class HistorialServiceImpl implements HistorialService {
                 tx.getAutorizacionProveedor(),
                 tx.getIdProducto(),
                 descripcion,
-                estadoStr);
+                estadoStr,
+                legend);
     }
 
-    private String descripcionDe(Integer idProducto) {
+    private java.util.Optional<CatProductoDocument> buscarProducto(Integer idProducto) {
         java.util.Optional<CatProductoDocument> encontrado = mongoAdapter != null
                 ? mongoAdapter.findByIdProducto(idProducto)
                 : java.util.Optional.empty();
-        return encontrado
-                .or(() -> catalogoRepository.findByIdProducto(idProducto))
-                .map(CatProductoDocument::getProducto)
-                .filter(nombre -> !nombre.isBlank())
-                .orElse("Producto " + idProducto);
+        return encontrado.or(() -> catalogoRepository.findByIdProducto(idProducto));
     }
 }

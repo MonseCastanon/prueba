@@ -10,6 +10,7 @@ class HistoryItemModel extends PurchaseRecord {
     required super.descripcionProducto,
     super.autorizacionProveedor,
     super.estado = 'EXITOSA',
+    super.legend,
   });
 
   factory HistoryItemModel.fromJson(Map<String, Object?> json) {
@@ -32,6 +33,7 @@ class HistoryItemModel extends PurchaseRecord {
       descripcionProducto: (json['descripcionProducto'] as String?) ?? '',
       autorizacionProveedor: json['autorizacionProveedor'] as String?,
       estado: (json['estado'] as String?) ?? 'EXITOSA',
+      legend: json['legend'] as String?,
     );
   }
 }

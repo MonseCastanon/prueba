@@ -10,6 +10,7 @@ class PurchaseRecord extends Equatable {
     required this.descripcionProducto,
     this.autorizacionProveedor,
     this.estado = 'EXITOSA',
+    this.legend,
   });
 
   final String idTransaccion;
@@ -20,6 +21,7 @@ class PurchaseRecord extends Equatable {
   final String descripcionProducto;
   final String? autorizacionProveedor;
   final String estado;
+  final String? legend;
 
   @override
   List<Object?> get props => <Object?>[
@@ -31,6 +33,7 @@ class PurchaseRecord extends Equatable {
         descripcionProducto,
         autorizacionProveedor,
         estado,
+        legend,
       ];
 }
 

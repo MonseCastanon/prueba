@@ -87,6 +87,7 @@ class _AuthShellRouterState extends State<AuthShellRouter> {
                 MaterialPageRoute<void>(
                   builder: (BuildContext resultContext) => TransactionResultPage(
                     result: result,
+                    productLegend: product.legend,
                     onBackToCatalog: () {
                       Navigator.of(resultContext).pop();
                     },
